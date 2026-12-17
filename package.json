@@ -13,7 +13,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "analyze:live": "node --env-file-if-exists=.env scripts/analyze-live.js"
+    "analyze:live": "node --env-file-if-exists=.env scripts/analyze-live.js",
+    "ab": "node --env-file-if-exists=.env scripts/ab-experiment.js"
   },
   "devDependencies": {
     "mysql2": "^3.27.0",

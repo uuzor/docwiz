@@ -277,3 +277,37 @@ So the next change is the prompt, not the batch number: state that there may be 
 qualifying items and that every one must be returned. Then re-measure. Do not settle on
 `DOCWIZ_BATCH=1` as a default yet: it costs one request per segment, and Forge LLMs allow 100
 requests per minute, so a long page would hit the limit.
+
+### Prompt v2 and the A/B harness
+
+`core/prompt.js` now holds two versions. `v2` is the default; `v1` is kept only so the two can be
+compared under identical conditions.
+
+What v2 changes: it says how many items to return ("EVERY qualifying item, not only the most
+important one; zero items or many") and, more importantly, what does **not** qualify — setup steps
+that carry no constraint, navigation, marketing, definitions. v1 asked what to look for but never
+how much, which is why a whole document produced a highlight reel and a single segment produced
+one item per segment.
+
+Measure with overlap, not counts:
+
+```bash
+npm run ab     # v1 vs v2 at batch 0, 1 and 4, two runs each, scored by Jaccard
+```
+
+`scripts/compare-runs.js` scores any two JSON runs; `scripts/lib/compare.js` holds the metric and
+is unit-tested, including the case that matters most: the same count with no shared items scores
+zero.
+
+### The A/B is blocked on quota, not on code
+
+Measured on 2026-12-17: the OpenRouter account has **$0 purchased credits** ($0.013 of usage
+covered by the free allowance) and the account-wide `free-models-per-day` limit was exhausted
+after the earlier experiments. Retries cannot fix either; the runs fail with `rate_limited`.
+
+Two consequences worth remembering:
+
+- Free tiers are fine for a demo and useless for a measurement loop. Forge LLMs in production do
+  not have a per-day free quota, which is another argument for the D8 choice.
+- The experiment runner lives in `scripts/ab-experiment.js`, not in `/tmp`. The first runner was
+  lost when the runtime cleaned `/tmp` mid-experiment.

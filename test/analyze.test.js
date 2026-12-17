@@ -6,7 +6,7 @@ import { buildAnnotations } from '../src/core/analyze.js';
 import { parseCandidates } from '../src/core/extract.js';
 import { annotationId } from '../src/core/ids.js';
 import { scorePriority } from '../src/core/priority.js';
-import { buildAnalysisPrompt } from '../src/core/prompt.js';
+import { buildAnalysisPrompt, PROMPT_V1, PROMPT_V2 } from '../src/core/prompt.js';
 import { hashQuote } from '../src/core/quote.js';
 import { locateQuote, segmentText } from '../src/core/spans.js';
 import { MAX_QUOTE_EXCERPT } from '../src/core/taxonomy.js';
@@ -123,6 +123,17 @@ test('the prompt names the vocabulary and forbids invented authorship', () => {
   assert.match(system, /Never state or guess who wrote/);
   assert.match(system, /decision\|requirement\|risk/);
   assert.match(messages[1].content, /\[s1\]/);
+});
+
+test('the current prompt asks for completeness and names what does not qualify', () => {
+  assert.match(PROMPT_V2, /EVERY qualifying item/);
+  assert.match(PROMPT_V2, /zero items or many/);
+  assert.match(PROMPT_V2, /Do not include/);
+  assert.match(PROMPT_V2, /create a directory/);
+  assert.equal(PROMPT_V1.includes('EVERY qualifying item'), false, 'v1 is kept for A/B only');
+
+  assert.throws(() => buildAnalysisPrompt({ segments: [], version: 'v9' }), /unknown prompt version/);
+  assert.equal(buildAnalysisPrompt({ segments: [], version: 'v1' })[0].content, PROMPT_V1);
 });
 
 test('real quotes become annotations whose spans select the quoted text', () => {

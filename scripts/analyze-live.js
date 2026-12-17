@@ -13,6 +13,7 @@
  * DOCWIZ_BATCH=N sends N segments per request instead of the whole document. Small models lose
  * recall as the prompt grows, so this is the knob that decides whether a model is usable.
  */
+import { writeFile } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 
 import { buildAnnotations } from '../src/core/analyze.js';
@@ -29,6 +30,8 @@ const file = process.argv[2] ?? 'test/fixtures/external/adr-readme.md';
 const segmentBudget = Number(process.env.DOCWIZ_SEGMENTS ?? 8);
 const maxTokens = Number(process.env.DOCWIZ_MAX_TOKENS ?? 20000);
 const batchSize = Number(process.env.DOCWIZ_BATCH ?? 0);
+const promptVersion = process.env.DOCWIZ_PROMPT ?? 'v2';
+const outPath = process.env.DOCWIZ_OUT ?? null;
 
 const text = await readFile(file, 'utf8');
 const allSegments = segmentText(text);
@@ -49,7 +52,7 @@ for (const [index, batch] of batches.entries()) {
 
   try {
     const response = await completeWithRetry(llm, {
-      messages: buildAnalysisPrompt({ segments: batch, title: file }),
+      messages: buildAnalysisPrompt({ segments: batch, title: file, version: promptVersion }),
       maxCompletionTokens: maxTokens,
     });
 
@@ -84,6 +87,38 @@ const { annotations, dropped } = buildAnnotations({
   createdAt: new Date(),
 });
 
+if (outPath) {
+  await writeFile(
+    outPath,
+    JSON.stringify(
+      {
+        model,
+        promptVersion,
+        batchSize,
+        segments: segments.length,
+        tokensIn,
+        tokensOut,
+        elapsedMs: elapsed,
+        failures,
+        annotations: annotations.map(({ category, priority, spanStart, spanEnd, quoteHash, quoteExcerpt, confidence, status }) => ({
+          category,
+          priority,
+          spanStart,
+          spanEnd,
+          quoteHash,
+          quoteExcerpt,
+          confidence,
+          status,
+        })),
+        dropped: [...malformed, ...dropped].map((entry) => entry.reason),
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+console.log(`prompt     ${promptVersion}`);
 console.log(`model      ${model ?? '(none)'}`);
 console.log(`segments   ${segments.length} of ${allSegments.length} in ${batches.length} batch(es), ${failures} failed`);
 console.log(`tokens     in ${tokensIn} / out ${tokensOut} in ${(elapsed / 1000).toFixed(1)}s`);
