@@ -203,8 +203,12 @@ Deterministic core, model at the edge:
 Run the real model locally (nothing persisted):
 
 ```bash
-DOCWIZ_LLM_API_KEY=... npm run analyze:live      # OpenRouter + z-ai/glm-5.3:free by default
+cp .env.example .env    # then fill in DOCWIZ_LLM_API_KEY
+npm run analyze:live    # OpenRouter + z-ai/glm-5.3:free by default
 ```
+
+`.env` is git-ignored and loaded by `node --env-file-if-exists`, so no dotenv dependency and no
+key on the command line.
 
 `DOCWIZ_LLM_STYLE` is `openai` (default, `/chat/completions`) or `anthropic` (`/messages`, system
 prompt lifted out of the message list). Keys stay in the environment, never in the repo.
@@ -229,7 +233,12 @@ Same document (ADR README, 35KB, 24 segments), same prompt, only the model chang
 | `nvidia/nemotron-3-ultra-550b-a55b:free` | 0 | returned nothing |
 | `google/gemma-4-26b-a4b-it:free` | — | upstream 429 on the shared free pool |
 | `meta/muse-wonder` | — | 402: the key's $100 is a spending *limit*, not a balance |
+| `nvidia/nemotron-3.5-super-vl:free` | 6, then 3 (7 accepted) | inconsistent; misses are silent |
+| `nvidia/nemotron-3.5-lightning:free` | 0, then 1 | too few to use |
 | `z-ai/glm-5.3:free` | 17 of 19, sensible categories | **default**; 248s for the full document |
+
+`nvidia/nemotron-3.5-decision-8b:free` does not exist on OpenRouter; the 3.5 family is
+`super-vl` and `lightning` only.
 
 Facts worth keeping:
 
