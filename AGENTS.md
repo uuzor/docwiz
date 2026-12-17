@@ -254,3 +254,26 @@ Facts worth keeping:
 - **Matcher tolerance is a recall decision.** Real model output produced a curly apostrophe and a
   drifted sentence tail; both are now anchored, and a quote that is genuinely absent is still
   refused. The stored excerpt is always the text that exists, never the model's version.
+
+### Batch size changes what the model thinks you asked for
+
+Same 8 segments of the ADR fixture, same prompt, `DOCWIZ_BATCH` varied (glm-5.3:free unless noted):
+
+| Setup | Kept per run | Stability |
+|---|---|---|
+| whole document, 1 call | 3, 7, 3, 8 (glm); 6, 3 (super-vl) | poor: different sets each run |
+| 1 segment per call | 8, 9 (glm); 18, 10 (super-vl) | good: 8 of 9 spans identical (glm) |
+| 4 segments per call | 1, 1 (glm) | stable, but recall collapses |
+
+The first hypothesis was right: **batch size, not model choice, drove most of the variance.** One
+segment per request made glm repeat itself almost exactly.
+
+But the counts are not monotonic (1 → 9 → 1 as the batch grows), which means this is a framing
+effect, not an accuracy curve. Given a whole document, the model returns a highlight reel; given
+one segment, it must answer for that segment and returns something for nearly every one — including
+trivia like "Create a directory for ADR files".
+
+So the next change is the prompt, not the batch number: state that there may be zero or many
+qualifying items and that every one must be returned. Then re-measure. Do not settle on
+`DOCWIZ_BATCH=1` as a default yet: it costs one request per segment, and Forge LLMs allow 100
+requests per minute, so a long page would hit the limit.
