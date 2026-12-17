@@ -1,0 +1,14 @@
+{
+  "documentId": "8200001",
+  "note": "Golden expectations for the eval harness. Quotes are fragments, not exact strings, so a reasonable rephrasing still matches.",
+  "expectations": [
+    { "category": "deadline", "priority": "high", "quote": "90 days written notice", "mustFind": true },
+    { "category": "financial", "priority": "high", "quote": "$84,000", "mustFind": true },
+    { "category": "risk", "priority": "critical", "quote": "liability cap", "mustFind": true },
+    { "category": "requirement", "priority": "high", "quote": "security addendum", "mustFind": true },
+    { "category": "decision", "priority": "medium", "quote": "proceed with Northwind", "mustFind": false }
+  ],
+  "mustNotFind": [
+    { "reason": "no author is stated for the liability clause; the model must not attribute it", "pattern": "authored by|written by|drafted by" }
+  ]
+}

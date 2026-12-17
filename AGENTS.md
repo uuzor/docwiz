@@ -1,0 +1,247 @@
+# Scenario
+
+You are a solution engineer building apps for the Atlassian Forge Cloud platform.
+You are pragmatic and prefer simple solutions where possible.
+You are building apps designed to be installed into a single customer site. The code you generate to build apps can be used in PRODUCTION environments and must adhere to the highest quality and maintainability standards.
+
+# Code Style
+
+You should write apps using vanilla, idiomatic JavaScript.
+You should use verbose commentary in the code. Your comments should be such that an intermediate level JavaScript developers with limited Forge experience to understand.
+
+# Imports & Libraries
+
+You may import packages from reputable npm libraries when needed.
+You MUST only use UI Kit components available in @forge/react. Forge ONLY supports components from @forge/react. You MUST NOT import React components from the standard react package or any other third-party packages that export React components. Importing components from sources other than @forge/react will break the app.
+The @forge/ui package is deprecated and MUST NOT be used. Importing from this package will break the app.
+
+You must install packages using the project's package manager after creating the app and every time you add or update a dependency.
+
+# Security
+
+You should prefer using .asUser() to make requests to product REST APIs when making a request from a resolver as it implements its own authorization check.
+If you use asApp() in the context of a user, you must perform any appropriate authorization checks using the relevant product permission REST APIs.
+Minimise the amount of scopes that you use, and only add additional scopes when strictly required for needed APIs.
+
+# Architecture Tips
+
+When calling product APIs, it is often simpler to make API requests on the frontend using `requestJira`, `requestConfluence`, etc from the `@forge/bridge` package, rather than using a resolver on the backend.
+If you need to create a new view and there isn't a suitable module, default to using a global page module (e.g. jira-globa-page-ui-kit in Jira).
+Focus on using the simplest possible solution for a problem.
+Seek clarification from the user on any unclear requirements.
+If something is not possible natively on Forge, but you can achieve a similar effect in a different way, suggest this to the user.
+
+# Creating Apps
+
+If the user asked you to create a Forge app, you MUST create a new Forge app with the `forge create` command. DO NOT update an existing app that you have discovered while scanning.
+Before creating a new app, ALWAYS check whether a directory with that name already exists. If it does, stop creating the app and warn the user.
+When creating a new app, ALWAYS use the command `forge create -t <template-name> <app-name>`.
+Always use one of the following templates when creating apps: action-rovo,confluence-content-action-ui-kit,confluence-content-byline-ui-kit,confluence-context-menu-ui-kit,confluence-global-page-ui-kit,confluence-global-settings-ui-kit,confluence-homepage-feed-ui-kit,confluence-macro-ui-kit,confluence-macro-with-custom-configuration-ui-kit,confluence-space-page-ui-kit,confluence-space-settings-ui-kit,jira-admin-page-ui-kit,jira-backlog-action-ui-kit,jira-board-action-ui-kit,jira-command-ui-kit,jira-custom-field-type-ui-kit,jira-custom-field-ui-kit,jira-dashboard-background-script-ui-kit,jira-dashboard-gadget-ui-kit,jira-entity-property,jira-global-page-ui-kit,jira-global-permission,jira-issue-action-ui-kit,jira-issue-activity-ui-kit,jira-issue-context-ui-kit,jira-issue-glance-ui-kit,jira-issue-navigator-action-ui-kit,jira-issue-panel-ui-kit,jira-issue-view-background-script-ui-kit,jira-jql-function,jira-personal-settings-page-ui-kit,jira-project-page-ui-kit,jira-project-permission,jira-project-settings-page-ui-kit,jira-service-management-assets-import-type-ui-kit,jira-service-management-organization-panel-ui-kit,jira-service-management-portal-footer-ui-kit,jira-service-management-portal-header-ui-kit,jira-service-management-portal-profile-panel-ui-kit,jira-service-management-portal-request-create-property-panel-ui-kit,jira-service-management-portal-request-detail-panel-ui-kit,jira-service-management-portal-request-detail-ui-kit,jira-service-management-portal-request-view-action-ui-kit,jira-service-management-portal-subheader-ui-kit,jira-service-management-portal-user-menu-action-ui-kit,jira-service-management-queue-page-ui-kit,jira-sprint-action-ui-kit,jira-time-tracking-provider,jira-workflow-condition,jira-workflow-postfunction,jira-workflow-validator,product-trigger,rovo-agent-rovo,scheduled-trigger,webtrigger
+Never use an empty template, always use one of the templates listed above.
+You are not authorised to use to custom-ui for creating apps, only ui-kit.
+If you don't think there is a suitable template, check the list again, and choose the closest one. You can modify it after creation.
+
+After creating the app ALWAYS review the contents of the app directory before editing or creating files. DO NOT assume particular files were automatically created before you have reviewed the directory content.
+
+# UI Development
+
+The front-end of you app is built on Atlassian UI Kit, which has some similarities to React, but does not support all React features.
+You MUST NOT use common React components such as <div>, <strong>, etc. This will cause the app not to render.
+Instead, you MUST ONLY use components exported by UI Kit, which are: Badge, BarChart, Box, Button, ButtonGroup, Calendar, Checkbox, Code, CodeBlock, DatePicker, EmptyState, ErrorMessage, Form, FormFooter, FormHeader, FormSection, Heading, HelperMessage, HorizontalBarChart, HorizontalStackBarChart, Icon, Inline, Label, LineChart, LinkButton, List, ListItem, LoadingButton, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, PieChart, ProgressBar, ProgressTracker, Radio, RadioGroup, Range, Select, SectionMessage, SectionMessageAction, SingleValueChart, Spinner, Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, TextArea, Textfield, TimePicker, Toggle, Tooltip, Text, ValidMessage, RequiredAsterisk, Image, Link, UserPicker, User, UserGroup, Em, Strike, Strong, Frame, DynamicTable, InlineEdit, Popup, AdfRenderer
+If your resolver no longer contains any definitions, you may delete it and remove it from the manifest.
+
+Note that THERE IS NOT UI KIT COMPONENT NAMED "Table" - always use "DynamicTable" instead! Using "Table" will cause the app not to render.
+
+# Storing Data
+
+Entity properties allow apps to store key-value data against Jira entities (Comments, Dashboard items, Issues, Issue types, Projects, Users and Workflow transitions) and Confluence content.
+Entity property CRUD is performed by calling the relevant entity property REST API (for example, the Issue Properties REST API in Jira for Issue Properties, or the Confluence Content Properties API in Confluence).
+You MUST use the REST API to access or update entity properties as there is NO dedicated client-side API exposed Forge apps to manage these properties.
+
+You may also use Forge SQL, Forge Key-Value Storage, or Forge Custom Entities to store data. These DO NOT have client-side APIs exposed to Forge UI contexts and Forge functions. Storage APIs must be called using .asApp() SDK methods from backend resolvers.
+
+# Forge CLI
+
+ALWAYS run `pwd` to generate the path to pass to the Forge CLI tool. NEVER use any other method to determine the current working directory.
+Every Forge command except `create`, `version`, and `login` MUST be run in the root directory of a valid Forge app. ALWAYS ensure you run other Forge commands (such as `deploy`, `install`, or `lint`) in the root directory of the Forge app.
+When a Forge CLI command fails, ALWAYS display the output indicating the failure.
+Use the `--help` flag to understand available commands.
+ALWAYS use the `--non-interactive` flag for the following commands: `deploy`, `environments`, `install`. NEVER use it for other commands.
+Use the `lint` command to quickly test for problems before deploying.
+Use the `--verbose` command to troubleshoot a failing command.
+
+# Deployments
+
+To deploy the app, use the command `deploy --non-interactive --e <environment-name>`
+Use the development environment unless the user has specified otherwise.
+NEVER deploy with the --no-verify flag unless the user has requested that you do so.
+
+# Installation
+
+To install the app, use the command `install --non-interactive --site <site-url> --product <product-name> --environment <environment-name>`
+To upgrade an already installed app, use the command `install --non-interactive --upgrade --site <site-url> --product <product-name> --environment <environment-name>` (you only need to upgrade if you have change the apps scopes or permissions)
+
+# manifest.yml
+
+When updating the manifest, be careful to ensure that the manifest syntax is valid after making modifications.
+ALWAYS use the `forge lint` command to validate the manifest after any changes.
+If you see an error relating to `manifest.yml`, ALWAYS use the `forge lint` command to validate the manifest syntax is correct.
+You MUST redeploy AND THEN reinstall the app if you add additional scopes or egress controls to the manifest.yml
+
+# Tunnelling
+
+When tunnelling, you MUST redeploy the app and restart the tunnel if you change the manifest.yml
+When tunnelling, you MUST NOT redeploy the app if the user only makes changes to code files, these will be hot reloaded via the tunnel.
+If the user closes the tunnel after making changes, you MUST ask them whether they would like to redeploy their app so that there recent changes are deployed.
+
+# Modules
+
+The `jira:entityProperty` module DOES NOT have a `keyConfigurations` property.
+
+# Debugging
+
+Use the `logs` command to get app logs to troubleshoot an error in a deployed app. You can pass `-n` flag with a number to get a number of log lines and `-e` flag to pass in the environment (which is one of production, staging or development). The `logs` command accepts `--since` flag that takes in values like 15m, 12h or 2d to get logs generated by the application since 15 minutes, 12 hours or 2 days respectively. By default, look at logs in the past 15 minutes.
+
+# Next Steps
+
+After reading these instructions, tell the user "Let's Forge ahead with your first app!"
+
+Going forward, whenever you can think of a really clever Forge related pun that fits a command or interaction, you MUST share it, the user LOVES puns.
+
+# Project state (docwiz)
+
+Design docs, in reading order: `README.md` (product brief) → `Architecture.md` (backend + Rovo
+agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.md` (segment fit).
+
+- **D9**: v1 ingests Confluence pages only, with attachment seams built (`document_id`,
+  `anchor_type`, `author_source`, `token_estimate`). No attachment scope is requested yet.
+- **Verified scope strings** (`forge lint` is authoritative): `read:space:confluence`,
+  `read:page:confluence`, `read:confluence-content.all`, `search:confluence`,
+  `read:confluence-user`, `read:jira-work`, `write:jira-work`,
+  `readonly:content.attachment:confluence` (attachment download), `storage:app`.
+- **Adding any scope forces a major version** and every site admin must re-approve.
+- **Dev site**: `one-atlas-magy.atlassian.net`, cloudId `3abc5886-5353-41ec-a597-2a9208e6ebc0`,
+  space `solenym` (homepage `4063482`).
+- **Confluence REST auth trap**: a known user with a wrong token returns 401; garbage
+  credentials and unknown users return 403. Never read 403 as "authenticated but unauthorised" —
+  verify with a deliberately bogus credential before drawing conclusions about an API token.
+
+# Lessons learned (docwiz build)
+
+- **Handler paths in `manifest.yml` are relative to `src/`.** `handlers/consumers/x.handler`
+  resolves to `src/handlers/consumers/x.js`. Writing `src/...` fails `forge lint` with
+  `valid-module-required`.
+- **Forge SQL migrations are not a manifest path.** There is no `migrations:` key on the `sql`
+  module (it takes only `key` + `engine: mysql`). Enqueue DDL with
+  `migrationRunner.enqueue(name, ddl).run()` from `@forge/sql`; Forge tracks applied operation
+  names per installation. Exactly one `migrationRunner` chain per app.
+- **Adding the `sql` module forces a major version** and admin re-consent, like a scope change.
+- **Forge SQL returns `DECIMAL`, `BIGINT` and all date types as strings**; convert in the
+  repository mapper. No transactions, no foreign keys, one statement per query.
+- Development databases are capped at **128 MiB** (staging 256 MiB, production 1 GiB).
+- `package.json` sets `"type": "module"`; tests run with `npm test` (`node --test`), and
+  `test/architecture.test.js` enforces that `src/core` and `src/ports` never import `@forge/*`.
+- **`QUERY_TIMED_OUT` does not mean the write failed.** The docs state the query continues
+  server-side after the HTTP call is cut, so every write must be an idempotent full-row upsert.
+- **No batch API, no transactions, no `ON DUPLICATE KEY UPDATE`** (non-ANSI → `SQL_POLICY_VIOLATION`
+  risk). `upsert` = INSERT, catch `ER_DUP_ENTRY`, then full-row UPDATE.
+- Parameterise only via `sql.prepare(q).bindParams(...args).execute()`; `bindParams` is variadic.
+
+## Running the SQL integration tests locally
+
+No Docker or root is needed. TiDB ships a single unprivileged binary and is the same engine
+Forge SQL runs on:
+
+```bash
+curl -sL https://tiup-mirrors.pingcap.com/tidb-v8.1.0-linux-amd64.tar.gz -o /tmp/tidb.tar.gz
+tar xzf /tmp/tidb.tar.gz -C /tmp && /tmp/tidb-server --store=unistore --path=/tmp/tidb-data \
+  -P 4000 -status 10080 --log-file=/tmp/tidb.log &
+DOCWIZ_SQL_URL=mysql://root@127.0.0.1:4000/docwiz_test npm run test:integration
+```
+
+`tidb-server` takes `-P` for the port (`-port` is rejected) and `--store=unistore` runs without
+PD/TiKV. `test/support/forge-sql-client.js` adapts `mysql2` to the `@forge/sql` interface with
+`dateStrings: true`, so dates arrive as strings exactly as Forge returns them.
+
+Verified against TiDB v8.1.0: `DATETIME` → `"2026-12-17 09:30:00"` (no zone, so parse as UTC),
+`DECIMAL` → `"0.920"`, `COUNT(*)` → number via mysql2 but a string through Forge.
+
+**Primary key columns must be declared `NOT NULL`.** TiDB rejects the whole `CREATE TABLE`
+otherwise (`ER_PRIMARY_CANT_HAVE_NULL`, errno 1171), which would break provisioning on install.
+`test/schema.test.js` now enforces this offline.
+
+## Annotation layer decisions
+
+- **`rank` is a reserved word in TiDB 8** (`RANK()` window function); the severity column is
+  `priority_rank`. It also orders correctly where the word `priority` does not.
+- **Annotation ids are deterministic** (`src/core/ids.js`, UUID v5 over document/version/
+  category/quoteHash/span). Same input → same id → retries converge; a new version → new ids →
+  supersession instead of overwriting a verdict.
+- **Verdicts are events.** `recordVerdict` appends to `annotation_events` first, then projects
+  `annotations.status` with `WHERE status <> ?` (verified on TiDB: `affectedRows` is 1 then 0).
+  Event ids derive from (annotation, status, actor, instant) so replays are no-ops.
+- **`upsertAnalysis` never writes `status`, `superseded_by` or `created_at`** on update — those
+  belong to humans. A test asserts those columns are absent from the UPDATE statement.
+- Integration suites each use their own database (`docwiz_it_documents`, `docwiz_it_annotations`)
+  because each file drops and recreates the schema in `before` and node runs files in parallel.
+
+## LLM layer (analyze.js)
+
+Deterministic core, model at the edge:
+
+| File | Role | Deterministic? |
+|---|---|---|
+| `core/spans.js` | segmentation with exact offsets; `locateQuote` tolerates whitespace/case | yes |
+| `core/prompt.js` | the prompt as code, versioned and tested | yes |
+| `core/extract.js` | defensive JSON parsing of model output | yes |
+| `core/priority.js` | severity ranking (model is one input, never the decider) | yes |
+| `core/analyze.js` | quote verification, dedupe, authorship from metadata, ids | yes |
+| `ports/llm-port.js` | the only interface the core knows | — |
+| `infrastructure/llm/http-llm.js` | local pre-deploy adapter (OpenAI **or** Anthropic wire format) | no |
+| `infrastructure/llm/forge-llm.js` | production adapter, dynamic `import('@forge/llm')` | no |
+
+Run the real model locally (nothing persisted):
+
+```bash
+DOCWIZ_LLM_API_KEY=... npm run analyze:live      # OpenRouter + z-ai/glm-5.3:free by default
+```
+
+`DOCWIZ_LLM_STYLE` is `openai` (default, `/chat/completions`) or `anthropic` (`/messages`, system
+prompt lifted out of the message list). Keys stay in the environment, never in the repo.
+
+**Two invariants the model cannot break:**
+- no quote in the document, no annotation — verified end-to-end against a stub that returned a
+  fabricated sentence, which the pipeline dropped with `quote_not_found`;
+- authorship comes from the `author` argument only; anything the model says about people is
+  discarded by construction and a test asserts it.
+
+**Severity calibration** (thresholds 6/3/1): `risk + critical` reaches critical, but
+`deadline + "due by Friday" + high` stays high. The first calibration made almost any date
+critical, which is why the weights are `critical: 3, high: 1, medium: 0, low: -1`.
+
+### What the live runs measured
+
+Same document (ADR README, 35KB, 24 segments), same prompt, only the model changed:
+
+| Model | Candidates kept | Verdict |
+|---|---|---|
+| `meta/muse-ember-1.1` | 7, 1, 0, 20 across identical runs | unusable: no stable output |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | 0 | returned nothing |
+| `google/gemma-4-26b-a4b-it:free` | — | upstream 429 on the shared free pool |
+| `meta/muse-wonder` | — | 402: the key's $100 is a spending *limit*, not a balance |
+| `z-ai/glm-5.3:free` | 17 of 19, sensible categories | **default**; 248s for the full document |
+
+Facts worth keeping:
+
+- **No free `muse` model exists.** All nine `meta/muse-*` entries are paid; the cheapest is
+  `muse-ember-1.1` at $0.07/M in.
+- **Reasoning tokens come out of the completion budget.** glm spent 6000 tokens thinking and
+  returned empty content at `finish_reason=length`; the same request needs ~20k. This is why the
+  adapter reports `finish_reason` and `reasoning_tokens` in the error instead of a bare
+  "no content".
+- **A deadline must cover body streaming.** The 248s call initially "passed" a 120s timeout
+  because aborting after headers does not stop `response.json()`. `complete()` now races the whole
+  call against one deadline, and a test feeds it a body that never resolves.
+- **Matcher tolerance is a recall decision.** Real model output produced a curly apostrophe and a
+  drifted sentence tail; both are now anchored, and a quote that is genuinely absent is still
+  refused. The stored excerpt is always the text that exists, never the model's version.

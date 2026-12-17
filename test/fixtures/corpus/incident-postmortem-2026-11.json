@@ -1,0 +1,12 @@
+{
+  "documentId": "8200003",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "32901",
+  "title": "Postmortem — Search Outage 2026-11-19",
+  "version": 4,
+  "author": { "accountId": "712020:cc33", "displayName": "Tomas Berg" },
+  "updatedAt": "2026-11-21T08:05:00.000Z",
+  "labels": ["incident", "search", "postmortem"],
+  "bodyStorage": "<h2>Summary</h2><p>Search was unavailable for 47 minutes on 19 November 2026, affecting approximately 12% of requests.</p><h2>Root cause</h2><p>An index rebuild ran without a rate limit and saturated the query tier. The runbook specifies a maximum of <strong>3 concurrent rebuild workers</strong>; the job ran with 12.</p><h2>What went well</h2><p>Alerting fired within 90 seconds and the on-call engineer rolled back in under 10 minutes.</p><h2>Action items</h2><p>Cap rebuild concurrency in code rather than relying on the runbook. Add a pre-flight check that refuses to start a rebuild above 3 workers. Tomas to own the fix by <strong>5 December 2026</strong>.</p><h2>Risk</h2><p>The same job can be triggered manually from the admin console with no guardrail, so the incident can recur until the pre-flight check ships.</p>"
+}

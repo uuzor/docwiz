@@ -1,0 +1,12 @@
+{
+  "documentId": "8200005",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "32901",
+  "title": "ADR-014: Replace bespoke search index",
+  "version": 2,
+  "author": { "accountId": "712020:cc33", "displayName": "Tomas Berg" },
+  "updatedAt": "2026-08-02T16:20:00.000Z",
+  "labels": ["adr", "architecture", "search"],
+  "bodyStorage": "<h2>Context</h2><p>Our bespoke index has drifted from the source of truth for three quarters and requires manual reconciliation every month.</p><h2>Decision</h2><p>We will adopt the managed search service and retire the bespoke index by <strong>31 March 2027</strong>. ADR-009 (build our own index) is superseded by this decision.</p><h2>Consequences</h2><p>The team must migrate 4.2 million documents, and query latency must stay under 200 ms at p95. This removes the monthly reconciliation job entirely.</p><h2>Risk</h2><p>Vendor lock-in. Mitigation: keep the indexing contract behind an internal interface so the provider can be replaced.</p>"
+}

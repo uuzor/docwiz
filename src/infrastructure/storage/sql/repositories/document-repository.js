@@ -1,0 +1,166 @@
+import { sql as defaultSql } from '@forge/sql';
+
+import { DocumentRepository } from '../../../../ports/document-repository.js';
+import {
+  formatDbTimestamp,
+  isDuplicateKeyError,
+  parseDbTimestamp,
+  toInteger,
+} from '../mappers.js';
+
+/**
+ * Forge SQL is TiDB behind a policy layer that rejects non-ANSI syntax, and `QUERY_TIMED_OUT`
+ * means the HTTP call was cut while the query keeps running — a failed write may still commit.
+ * So every statement here writes a full row and is safe to repeat, never a relative update.
+ */
+
+const COLUMNS = [
+  'document_id',
+  'source_kind',
+  'container_id',
+  'space_key',
+  'space_id',
+  'title',
+  'file_name',
+  'mime_type',
+  'byte_size',
+  'token_estimate',
+  'current_version',
+  'analyzed_version',
+  'content_hash',
+  'snapshot_ref',
+  'index_state',
+  'indexed_at',
+  'last_analyzed_at',
+  'updated_at',
+];
+
+const COLUMN_LIST = COLUMNS.join(', ');
+const PLACEHOLDERS = COLUMNS.map(() => '?').join(', ');
+const MUTABLE_COLUMNS = COLUMNS.filter((column) => column !== 'document_id');
+
+export const INSERT_DOCUMENT = `INSERT INTO documents (${COLUMN_LIST}) VALUES (${PLACEHOLDERS})`;
+
+export const UPDATE_DOCUMENT = `UPDATE documents SET ${MUTABLE_COLUMNS.map((column) => `${column} = ?`).join(
+  ', ',
+)} WHERE document_id = ?`;
+
+export const SELECT_DOCUMENT = `SELECT ${COLUMN_LIST} FROM documents WHERE document_id = ?`;
+
+export const SELECT_BY_SPACE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? ORDER BY document_id LIMIT ?`;
+
+export const SELECT_BY_SPACE_STATE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state = ? ORDER BY document_id LIMIT ?`;
+
+export const MARK_INDEXED = `UPDATE documents SET index_state = ?, indexed_at = ?, content_hash = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
+
+export const MARK_ANALYZED = `UPDATE documents SET analyzed_version = ?, last_analyzed_at = ?, updated_at = ? WHERE document_id = ?`;
+
+export const COUNT_BY_STATE = `SELECT index_state, COUNT(*) AS total FROM documents WHERE space_key = ? GROUP BY index_state`;
+
+const MAX_LIMIT = 500;
+
+export function toDocument(row) {
+  return {
+    documentId: row.document_id,
+    sourceKind: row.source_kind,
+    containerId: row.container_id ?? null,
+    spaceKey: row.space_key,
+    spaceId: row.space_id,
+    title: row.title,
+    fileName: row.file_name ?? null,
+    mimeType: row.mime_type ?? null,
+    byteSize: toInteger(row.byte_size),
+    tokenEstimate: toInteger(row.token_estimate),
+    currentVersion: Number(row.current_version),
+    analyzedVersion: toInteger(row.analyzed_version),
+    contentHash: row.content_hash ?? null,
+    snapshotRef: row.snapshot_ref ?? null,
+    indexState: row.index_state,
+    indexedAt: parseDbTimestamp(row.indexed_at),
+    lastAnalyzedAt: parseDbTimestamp(row.last_analyzed_at),
+    updatedAt: parseDbTimestamp(row.updated_at),
+  };
+}
+
+export function toRow(document) {
+  return {
+    document_id: document.documentId,
+    source_kind: document.sourceKind,
+    container_id: document.containerId ?? null,
+    space_key: document.spaceKey,
+    space_id: document.spaceId,
+    title: document.title,
+    file_name: document.fileName ?? null,
+    mime_type: document.mimeType ?? null,
+    byte_size: document.byteSize ?? null,
+    token_estimate: document.tokenEstimate ?? null,
+    current_version: document.currentVersion,
+    analyzed_version: document.analyzedVersion ?? null,
+    content_hash: document.contentHash ?? null,
+    snapshot_ref: document.snapshotRef ?? null,
+    index_state: document.indexState,
+    indexed_at: document.indexedAt ? formatDbTimestamp(document.indexedAt) : null,
+    last_analyzed_at: document.lastAnalyzedAt ? formatDbTimestamp(document.lastAnalyzedAt) : null,
+    updated_at: formatDbTimestamp(document.updatedAt),
+  };
+}
+
+export class SqlDocumentRepository extends DocumentRepository {
+  constructor({ client = defaultSql } = {}) {
+    super();
+    this.client = client;
+  }
+
+  async run(query, params) {
+    const result = await this.client.prepare(query).bindParams(...params).execute();
+    return result?.rows ?? [];
+  }
+
+  /**
+   * Insert first because a crawl mostly writes new rows; fall back to a full-row UPDATE when the
+   * row exists. ON DUPLICATE KEY UPDATE would be one round trip, but it is MySQL-only syntax and
+   * the query policy rejects non-ANSI queries.
+   */
+  async upsert(document) {
+    const row = toRow(document);
+    try {
+      await this.run(
+        INSERT_DOCUMENT,
+        COLUMNS.map((column) => row[column]),
+      );
+      return 'inserted';
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      await this.run(UPDATE_DOCUMENT, [...MUTABLE_COLUMNS.map((column) => row[column]), row.document_id]);
+      return 'updated';
+    }
+  }
+
+  async findById(documentId) {
+    const rows = await this.run(SELECT_DOCUMENT, [documentId]);
+    return rows.length === 0 ? null : toDocument(rows[0]);
+  }
+
+  async listBySpace(spaceKey, { state = null, limit = 200 } = {}) {
+    const bounded = Math.min(Math.max(Number(limit) || 200, 1), MAX_LIMIT);
+    const rows = state
+      ? await this.run(SELECT_BY_SPACE_STATE, [spaceKey, state, bounded])
+      : await this.run(SELECT_BY_SPACE, [spaceKey, bounded]);
+    return rows.map(toDocument);
+  }
+
+  async markIndexed(documentId, { version, contentHash = null, at = new Date() }) {
+    const stamp = formatDbTimestamp(at);
+    await this.run(MARK_INDEXED, ['indexed', stamp, contentHash, version, stamp, documentId]);
+  }
+
+  async markAnalyzed(documentId, { version, at = new Date() }) {
+    const stamp = formatDbTimestamp(at);
+    await this.run(MARK_ANALYZED, [version, stamp, stamp, documentId]);
+  }
+
+  async countByState(spaceKey) {
+    const rows = await this.run(COUNT_BY_STATE, [spaceKey]);
+    return Object.fromEntries(rows.map((row) => [row.index_state, Number(row.total)]));
+  }
+}
