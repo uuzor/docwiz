@@ -23,7 +23,7 @@ function pageEvent({ id = '4063482', version = 4, spaceKey = 'solenym', status =
         type: 'page',
         status,
         title: 'solenym',
-        space: { id: 32901, key: spaceKey },
+        space: spaceKey ? { id: 32901, key: spaceKey } : { id: 32901 },
         version: { number: version },
       },
     },
@@ -208,6 +208,18 @@ test('a per-space budget of zero stops automatic analysis for that space only', 
   const result = await run(pageEvent());
   assert.equal(result.reason, 'budget_exceeded');
   assert.equal(result.budgetTokens, 0);
+});
+
+test('a spaceless event fails open instead of throwing against the ledger', async () => {
+  // parsePageEvent tolerates a payload with no space key; the gate must not turn
+  // that tolerance into a throwing sum query (the SQL ledger rejects a null space).
+  const { run } = harness({
+    config: { 'analysis.daily_token_budget': '1000' },
+    llmUsageRepository: await seededUsage(1000),
+  });
+
+  const result = await run(pageEvent({ spaceKey: null }));
+  assert.equal(result.queued, true);
 });
 
 test('yesterday\u2019s spend does not count against today\u2019s budget', async () => {

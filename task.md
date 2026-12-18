@@ -341,7 +341,7 @@ cut it.
 percent, date, quarter, duration — no people, by design), `core/links.js` (`<ri:page>` references
 from storage), `core/use-cases/index-document.js` + `index-space.js` (resumable, claimed, budgeted),
 `ports/corpus-repository.js` + `space-repository.js` with SQL and in-memory implementations,
-migrations v013/v014, and the hourly `scheduledTrigger`.
+migrations v013/v014, and a daily reconciliation `scheduledTrigger`.
 
 **Acceptance, measured.** Five golden pages → five `documents` rows `indexed`, 45 blocks, zero model
 calls, and a second run does no work (`indexed: 0, skipped: 5`). Kill-and-resume is covered by
@@ -392,12 +392,15 @@ tenant, never egressed, and it is what makes similarity, contradiction adjudicat
 cheap and offline. Two obligations follow: the privacy policy says so plainly, and retention is
 configurable per space.
 
-**Surfaces.** A `scheduledTrigger` (`interval: hour`, guarded by a "already running" row), a manual
-"Index this space" button in global settings, and a progress line in the same screen.
+**Surfaces.** A `scheduledTrigger` (`interval: day`, guarded by an "already running" row) as a
+safety net, a manual "Index this space" button in global settings, and a progress line in the same
+screen. Steady-state freshness comes from the page events, not the schedule: the analysis consumer
+refreshes a page's blocks from the body it already fetched, before it spends a token.
 
 **Acceptance.** Point it at a space of N pages: all N land in `documents` with `index_state='indexed'`
 and **zero model calls**; killing the invocation mid-run and waiting for the next one resumes without
-duplicates; a second run over unchanged pages does no work; an excluded space is skipped.
+duplicates; a second run over unchanged pages does no work; an excluded space is skipped. After the
+backfill, editing one page must refresh that page's blocks with no crawl at all.
 
 **Risk.** Storage growth. Mitigate with retention per space and by storing blocks, not whole bodies as
 blobs; the privacy call is settled (decision 5) but the disclosure has to be written before the listing.

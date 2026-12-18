@@ -5,6 +5,7 @@ import { ConfluenceSource } from '../../infrastructure/confluence/confluence-sou
 import { ForgeLlm } from '../../infrastructure/llm/forge-llm.js';
 import { SqlAnnotationRepository } from '../../infrastructure/storage/sql/repositories/annotation-repository.js';
 import { SqlConfigRepository } from '../../infrastructure/storage/sql/repositories/config-repository.js';
+import { SqlCorpusRepository } from '../../infrastructure/storage/sql/repositories/corpus-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
 import { SqlJobRepository } from '../../infrastructure/storage/sql/repositories/job-repository.js';
 import { SqlLlmUsageRepository } from '../../infrastructure/storage/sql/repositories/llm-usage-repository.js';
@@ -39,6 +40,7 @@ export async function handler(event) {
       documentRepository: new SqlDocumentRepository(),
       annotationRepository: new SqlAnnotationRepository(),
       configRepository: new SqlConfigRepository(),
+      corpusRepository: new SqlCorpusRepository(),
       llm: new ForgeLlm(),
       now: requestedAt,
     });

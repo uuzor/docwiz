@@ -7,6 +7,7 @@ import { parseCandidates } from '../extract.js';
 import { assertInstant } from '../instant.js';
 import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../prompt.js';
 import { segmentText } from '../spans.js';
+import { writeIndexedVersion } from './index-document.js';
 
 /**
  * Statuses the analyzer owns. A human verdict (`verified`, `rejected`, `resolved`) is never
@@ -47,6 +48,7 @@ export async function analyzeDocument({
   configRepository = null,
   confidenceFloor = null,
   maxFindings = null,
+  corpusRepository = null,
 }) {
   if (!documentId) throw new TypeError('analyzeDocument needs a documentId');
   assertInstant(now, 'analyzeDocument now');
@@ -63,6 +65,21 @@ export async function analyzeDocument({
   const text = source.extractText(snapshot);
   if (typeof text !== 'string' || text.trim() === '') {
     throw new Error(`Document ${documentId} has no extractable text`);
+  }
+
+  // The corpus is refreshed from the body we already hold, before the model is called: an edit is
+  // the only signal that a page changed, and this is the only place that has both the body and the
+  // version. It runs first so a quota refusal or a model failure still leaves the blocks current —
+  // and so a failure here costs nothing but a retry.
+  if (corpusRepository) {
+    await writeIndexedVersion({
+      documentId,
+      snapshot,
+      text,
+      documentRepository,
+      corpusRepository,
+      now,
+    });
   }
 
   // Read the policy before building annotations: the needs-verification threshold inside

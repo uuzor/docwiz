@@ -10,6 +10,7 @@ import { fakeLlm } from './support/fake-llm.js';
 import {
   InMemoryAnnotationRepository,
   InMemoryConfigRepository,
+  InMemoryCorpusRepository,
   InMemoryDocumentRepository,
 } from '../src/infrastructure/memory/repositories.js';
 
@@ -341,4 +342,38 @@ test('a finding the policy suppresses is retired for the right reason', async ()
     'suppressed_by_calibration',
     'the audit trail must not claim the text disappeared when policy dropped it',
   );
+});
+
+test('analysis refreshes the corpus from the body it already fetched', async () => {
+  const source = new ScriptedSource({
+    text: 'Decision\nThe vendor SLA credits are unclear.\n\nBudget is $60,000.',
+  });
+  const corpusRepository = new InMemoryCorpusRepository();
+  const { run } = harness({ source, llm: fakeLlm([[]]) });
+
+  const result = await run({ corpusRepository });
+
+  const blocks = await corpusRepository.listBlocks('8200002', result.version);
+  assert.deepEqual(blocks.map((block) => block.text), [
+    'Decision',
+    'The vendor SLA credits are unclear.',
+    'Budget is $60,000.',
+  ]);
+  assert.deepEqual(blocks[2].entities.map((entity) => entity.kind), ['money']);
+});
+
+test('the corpus is refreshed before the model is called, so a quota refusal still leaves blocks', async () => {
+  const source = new ScriptedSource({ text: 'Decision\nThe vendor SLA credits are unclear.' });
+  const corpusRepository = new InMemoryCorpusRepository();
+  const llm = {
+    async complete() {
+      throw new LlmError('quota exceeded', { code: 'quota_exceeded' });
+    },
+  };
+  const { run, documentRepository } = harness({ source, llm });
+
+  await assert.rejects(() => run({ corpusRepository }));
+
+  assert.equal((await corpusRepository.listBlocks('8200002', 3)).length, 2, 'indexing does not depend on credits');
+  assert.equal((await documentRepository.findById('8200002')).indexState, 'indexed');
 });

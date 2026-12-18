@@ -29,7 +29,10 @@ export async function enqueueAnalysis(
   // the way `already_analyzed` does. The sum is only read when a budget is actually
   // configured, so the common unconfigured path costs no ledger query.
   // The manual macro path does not come through here and is not gated (see core/budget.js).
-  if (llmUsageRepository) {
+  // A spaceless event cannot attribute spend to any space, so it fails open like a
+  // malformed budget value: verified payloads always carry space.key, and refusing
+  // the event would lose it to a sum query that has no space to sum for.
+  if (llmUsageRepository && parsed.spaceKey) {
     const budgetTokens = await readDailyTokenBudget({ configRepository, spaceKey: parsed.spaceKey });
     if (budgetTokens !== null) {
       const usedTokens = await llmUsageRepository.sumTokensForSpaceOnDay(parsed.spaceKey, { dayStart: parsed.at });

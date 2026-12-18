@@ -648,7 +648,28 @@ mentions in text, not just structural links. That is a fact about the corpus, no
 
 ### Resumability
 
-One invocation is capped at 900 s, the schedule offers `hour` and no cron, and a space may not fit in
+### Who keeps the corpus fresh
+
+Events, not the schedule. `enqueueAnalysis` marks an edited page `stale`, and the analysis consumer
+refreshes that page's blocks from the body it already fetched — before the model call, so a quota
+refusal still leaves the corpus current. `writeIndexedVersion` is shared by the crawl and the
+analysis path for exactly this reason; if indexing lived only in the crawl, every edit would wait
+for the next sweep.
+
+That leaves three jobs no event can do, which is all the daily schedule is for:
+
+- **backfill** — pages that existed before the app was installed never fire a `created` event;
+- **dropped deliveries** — Forge retries, then gives up; a missed `updated` would otherwise be
+  permanent;
+- **deletions** — nothing subscribes to them yet (see below), so a sweep is the only thing that could
+  ever notice.
+
+A sweep of a settled space is cheap: unchanged pages are skipped by version without fetching a body,
+so it is a listing and nothing else.
+
+### Resumability
+
+One invocation is capped at 900 s, the schedule offers `day` and no cron, and a space may not fit in
 either. So:
 
 - the **opaque cursor** lives in `app_config` as `index.cursor:<spaceKey>`, because
@@ -691,8 +712,31 @@ the first thing to try if a real space proves too slow.
 ### Not done here
 
 - No admin surface: `index.spaces` (a JSON array in `app_config`) is the selection, and until W11
-  writes it the hourly trigger logs `no_spaces_configured` and does nothing. Indexing every space on
-  a site by default would be a surprise nobody asked for.
+  writes it the daily trigger logs `no_spaces_configured` and does nothing. Indexing every space on
+  a site by default would be a surprise nobody asked for. Note what this means today: an edit *is*
+  indexed (the analysis path writes it), but a space that was never backfilled has nothing to update.
+- **Deletions are not handled.** The manifest subscribes to `created` and `updated` only, so a page
+  deleted, trashed or archived leaves its blocks and links behind, and W10 would keep citing them.
+  The sweep cannot fix this either — it never sees the page. This needs the delete/trash events plus
+  a retirement path, and it is the largest correctness hole in the corpus layer.
 - No retention: blocks accumulate per version. The privacy call (store block text in the tenant) is
   settled, but per-space retention is still to build.
 - Nothing reads the corpus yet. W10 is the first consumer.
+
+## Token budget gate — deploy smoke test (pending)
+
+The `llm_usage` ledger + daily budget gate (`core/budget.js`, keys
+`analysis.daily_token_budget[:space]`, unset = unlimited, `0` = stop automatic analysis)
+is proven against TiDB/MySQL locally but **not yet against Forge SQL policy** in the
+deployed runtime — the per-space sum is a JOIN with `COALESCE(SUM(...))`, and Forge has
+rejected valid MySQL before. Before relying on the cap anywhere that matters:
+
+1. Deploy to development; edit a page so one analysis lands in `llm_usage`.
+2. Set `analysis.daily_token_budget` in `app_config` below today's spend for that space.
+3. Edit a page in the space again: expect a `page-events` log with
+   `queued:false, reason:'budget_exceeded'` and no analysis-consumer invocation.
+4. Raise the budget: the next edit queues again.
+
+Until W11 writes the key, step 2 is direct SQL in dev, like `excluded_spaces` before it.
+The macro Analyze path bypasses the gate by design (spend is still ledgered); a
+spaceless event fails open rather than throwing against the ledger.

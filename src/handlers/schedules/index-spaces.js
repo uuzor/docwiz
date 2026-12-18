@@ -8,8 +8,11 @@ import { SqlDocumentRepository } from '../../infrastructure/storage/sql/reposito
 import { SqlSpaceRepository } from '../../infrastructure/storage/sql/repositories/space-repository.js';
 
 /**
- * The hourly crawl. It owns no state of its own: the space list comes from settings, the cursor and
- * the run state come from the previous invocation, so a killed run resumes where it stopped.
+ * The daily reconciliation crawl. It is not how a page stays fresh — an edit refreshes that page's
+ * blocks inside the analysis consumer, which already holds the body — but it is how pages that
+ * predate the install get indexed, and how a dropped event or a page nobody watched gets noticed.
+ * It owns no state of its own: the space list comes from settings, the cursor and the run state come
+ * from the previous invocation, so a killed run resumes where it stopped.
  *
  * The whole invocation shares one deadline rather than giving each space its own budget, because
  * three spaces at ten minutes each would be killed by Forge before the third one finished.
@@ -63,7 +66,7 @@ export async function handler(event = {}) {
       );
     } catch (error) {
       // One space failing must not stop the others: the error is recorded on its row by the use
-      // case, and the next hour retries it.
+      // case, and the next run retries it.
       results.push({ spaceKey, claimed: true, error: error.message });
       console.error(JSON.stringify({ component: 'index-spaces', spaceKey, error: error.message }));
     }

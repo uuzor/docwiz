@@ -342,6 +342,9 @@ export class InMemoryLlmUsageRepository extends LlmUsageRepository {
   }
 
   async sumTokensForSpaceOnDay(spaceKey, { dayStart } = {}) {
+    // Same contract as the SQL ledger, which throws before querying: a fake that
+    // quietly sums to 0 for a null space would hide exactly the production failure.
+    if (!spaceKey) throw new TypeError('sumTokensForSpaceOnDay needs a spaceKey');
     const start = startOfUtcDay(assertInstant(dayStart, 'sumTokensForSpaceOnDay dayStart'));
     const end = new Date(start.getTime() + 86_400_000);
     let total = 0;

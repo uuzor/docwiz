@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { llmUsageId } from '../src/core/ids.js';
 import {
   InMemoryDocumentRepository,
   InMemoryLlmUsageRepository,
@@ -83,6 +84,21 @@ test('the per-space sum is bounded to the UTC day and returned as a number', asy
   assert.equal(total, 1250);
   assert.equal(typeof total, 'number', 'Forge returns SUM as a string; the mapper converts it');
   assert.deepEqual(client.calls[0].params, ['solenym', '2026-12-17 00:00:00', '2026-12-18 00:00:00']);
+});
+
+test('usage ids are deterministic per job, and per request instant on the manual path', () => {
+  const byJob = llmUsageId({ documentId: '4063482', versionNumber: 4, jobId: 'job-1', requestedAt: AT });
+  assert.equal(byJob, llmUsageId({ documentId: '4063482', versionNumber: 4, jobId: 'job-1', requestedAt: new Date() }));
+  assert.notEqual(byJob, llmUsageId({ documentId: '4063482', versionNumber: 4, jobId: 'job-2', requestedAt: AT }));
+
+  const manual = llmUsageId({ documentId: '4063482', versionNumber: 4, requestedAt: AT });
+  assert.equal(manual, llmUsageId({ documentId: '4063482', versionNumber: 4, requestedAt: new Date(AT) }));
+  assert.notEqual(manual, llmUsageId({ documentId: '4063482', versionNumber: 4, requestedAt: new Date('2026-12-17T09:31:00.000Z') }));
+});
+
+test('the in-memory ledger rejects a null space like the SQL one', async () => {
+  const repository = new InMemoryLlmUsageRepository();
+  await assert.rejects(() => repository.sumTokensForSpaceOnDay(null, { dayStart: AT }), /needs a spaceKey/);
 });
 
 test('the in-memory ledger dedupes by id and sums only the space and day asked for', async () => {

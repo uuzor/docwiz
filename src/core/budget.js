@@ -12,7 +12,7 @@ import { assertInstant } from './instant.js';
  * recorded in the ledger, so it is visible and counts against the next automatic call.
  *
  * The gate compares spend already incurred with the budget, so a single large page can
- * overshoot it; contracts the overshoot would need a pre-call token estimate priced
+ * overshoot it; preventing that overshoot would need a pre-call token estimate priced
  * against the remaining budget, which is a refinement for when real spaces show it
  * matters. What this prevents today is a space burning quota all day, page after page.
  */

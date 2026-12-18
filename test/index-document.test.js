@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DocumentSource } from '../src/ports/content-port.js';
-import { indexDocument } from '../src/core/use-cases/index-document.js';
+import { indexDocument, writeIndexedVersion } from '../src/core/use-cases/index-document.js';
 import { storageToText } from '../src/infrastructure/confluence/storage-text.js';
 import {
   InMemoryCorpusRepository,
@@ -168,4 +168,30 @@ test('a page with no text is indexed as empty rather than failing forever', asyn
   assert.equal(result.skipped, false);
   assert.equal(result.blocks, 0);
   assert.equal((await h.documents.findById('8200005')).indexState, 'indexed');
+});
+
+test('a late run for an older version does not move the corpus backwards', async () => {
+  const h = harness();
+  h.source.version = 5;
+  await h.run();
+
+  const older = await writeIndexedVersion({
+    documentId: '8200005',
+    snapshot: {
+      ref: { documentId: '8200005', sourceKind: 'page', spaceKey: 'solenym', spaceId: '4063244', title: 'ADR-014', version: 3, updatedAt: NOW.toISOString() },
+      bodyStorage: '<p>Older text.</p>',
+      author: AUTHOR,
+      authorSource: 'version_history',
+    },
+    text: 'Older text.',
+    documentRepository: h.documents,
+    corpusRepository: h.corpus,
+    now: NOW,
+  });
+
+  assert.equal(older.skipped, true);
+  assert.equal(older.reason, 'older_version');
+  assert.equal((await h.documents.findById('8200005')).currentVersion, 5);
+  assert.equal((await h.corpus.listBlocks('8200005', 5)).length, 3, 'the current blocks are untouched');
+  assert.deepEqual(await h.corpus.listBlocks('8200005', 3), [], 'and the old version is not written');
 });

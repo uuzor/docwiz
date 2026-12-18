@@ -21,12 +21,18 @@ modules:
         # If the expression itself fails, still invoke and log: a filter bug must not lose events.
         onError: RECEIVE_AND_LOG
   scheduledTrigger:
-    # The corpus crawl. Forge offers fiveMinute|hour|day|week and no cron, and one invocation is
-    # capped at 900s, so the crawl is resumable: index-space.js saves its cursor every page of
-    # results and the next hour continues from there.
+    # The corpus crawl is a safety net, not the freshness mechanism: an edit refreshes a page's
+    # blocks inside the analysis consumer, which already holds the body (see index-document.js).
+    # What events cannot do is backfill pages that existed before install, notice a page deleted
+    # while no handler was listening, or recover a dropped delivery — so this runs daily to
+    # reconcile, not hourly to discover. It skips unchanged pages by version without fetching them,
+    # so a full sweep of a settled space is a listing and nothing else.
+    # Forge offers fiveMinute|hour|day|week and no cron; one invocation is capped at 900s, so the
+    # crawl stays resumable: index-space.js saves its cursor every page of results and the next run
+    # continues from there.
     - key: index-spaces
       function: index-spaces
-      interval: hour
+      interval: day
   consumer:
     - key: schema-migration-consumer
       queue: schema
