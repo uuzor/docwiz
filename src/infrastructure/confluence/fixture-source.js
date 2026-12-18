@@ -3,19 +3,9 @@ import { join } from 'node:path';
 
 import { DocumentSource } from '../../ports/content-port.js';
 
-const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
+import { storageToText } from './storage-text.js';
 
-/** Storage-format XHTML to plain text, preserving sentence boundaries. */
-export function storageToText(html) {
-  return html
-    .replace(/<\/(p|h[1-6]|li|tr|div)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (match) => ENTITIES[match] ?? match)
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
+export { storageToText };
 
 /**
  * Serves the golden corpus from disk. Lets the whole pipeline run without a live site,
@@ -48,6 +38,7 @@ export class FixtureSource extends DocumentSource {
       documentId: doc.documentId,
       sourceKind: doc.sourceKind,
       spaceKey: doc.spaceKey,
+      spaceId: doc.spaceId,
       title: doc.title,
       version: doc.version,
       updatedAt: doc.updatedAt,
@@ -68,6 +59,7 @@ export class FixtureSource extends DocumentSource {
         documentId: doc.documentId,
         sourceKind: doc.sourceKind,
         spaceKey: doc.spaceKey,
+        spaceId: doc.spaceId,
         title: doc.title,
         version: doc.version,
         updatedAt: doc.updatedAt,

@@ -1,3 +1,4 @@
+import { assertInstant } from '../core/instant.js';
 import {
   ANCHOR_TYPES,
   ANNOTATION_STATUSES,
@@ -69,6 +70,14 @@ export class AnnotationRepository {
     throw new Error('supersede not implemented');
   }
 
+  /**
+   * Retires an annotation that the new version no longer contains, so there is nothing to point
+   * it at. Same projection-then-event order as supersede, and the same rule: nothing is deleted.
+   */
+  async retire(_id, _details = {}) {
+    throw new Error('retire not implemented');
+  }
+
   /** @returns {Promise<Array<{id: string, eventType: string, actorAccountId: string|null, actorKind: string, payload: object|null, createdAt: Date}>>} */
   async listEvents(_annotationId, _options = {}) {
     throw new Error('listEvents not implemented');
@@ -87,6 +96,7 @@ export function assertAnnotationRepository(repository) {
     'listByDocument',
     'recordVerdict',
     'supersede',
+    'retire',
     'listEvents',
     'countByPriority',
   ];
@@ -111,16 +121,7 @@ export function validateAnnotation(annotation) {
   return { ...annotation, priorityRank: priorityRank(annotation.priority) };
 }
 
-/**
- * The instant is required, not defaulted: event ids derive from it, so a caller that lets the
- * clock pick a new value on retry would write a second event for one human action.
- */
-export function assertInstant(value, label) {
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw new TypeError(`${label} must be an explicit Date so retries stay idempotent`);
-  }
-  return value;
-}
+export { assertInstant };
 
 export function validateVerdict({ status, actorAccountId, at }) {
   assertOneOf(status, VERDICT_STATUSES, 'verdict status');

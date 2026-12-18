@@ -1,5 +1,6 @@
 import { sql as defaultSql } from '@forge/sql';
 
+import { assertInstant } from '../../../../core/instant.js';
 import { DocumentRepository } from '../../../../ports/document-repository.js';
 import {
   formatDbTimestamp,
@@ -149,13 +150,13 @@ export class SqlDocumentRepository extends DocumentRepository {
     return rows.map(toDocument);
   }
 
-  async markIndexed(documentId, { version, contentHash = null, at = new Date() }) {
-    const stamp = formatDbTimestamp(at);
+  async markIndexed(documentId, { version, contentHash = null, at }) {
+    const stamp = formatDbTimestamp(assertInstant(at, 'markIndexed at'));
     await this.run(MARK_INDEXED, ['indexed', stamp, contentHash, version, stamp, documentId]);
   }
 
-  async markAnalyzed(documentId, { version, at = new Date() }) {
-    const stamp = formatDbTimestamp(at);
+  async markAnalyzed(documentId, { version, at }) {
+    const stamp = formatDbTimestamp(assertInstant(at, 'markAnalyzed at'));
     await this.run(MARK_ANALYZED, [version, stamp, stamp, documentId]);
   }
 

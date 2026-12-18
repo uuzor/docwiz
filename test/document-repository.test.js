@@ -10,6 +10,7 @@ import {
 } from '../src/infrastructure/storage/sql/repositories/document-repository.js';
 
 const { Parser } = parserPackage;
+const NOW = new Date('2026-12-17T09:00:00.000Z');
 
 /** Records every statement and answers from a script, so no database is needed. */
 function fakeClient(responder = () => ({ rows: [] })) {
@@ -96,8 +97,8 @@ test('every statement binds exactly one parameter per placeholder', async () => 
   await repository.findById('8200001');
   await repository.listBySpace('solenym', { limit: 10 });
   await repository.listBySpace('solenym', { state: 'pending' });
-  await repository.markIndexed('8200001', { version: 7, contentHash: 'a'.repeat(64) });
-  await repository.markAnalyzed('8200001', { version: 7 });
+  await repository.markIndexed('8200001', { version: 7, contentHash: 'a'.repeat(64), at: NOW });
+  await repository.markAnalyzed('8200001', { version: 7, at: NOW });
   await repository.countByState('solenym');
 
   for (const { query, params } of client.calls) {
@@ -184,4 +185,11 @@ test('timestamps round-trip through the database format', () => {
   assert.equal(parseDbTimestamp('2026-11-04 09:12:00').toISOString(), date.toISOString());
   assert.equal(parseDbTimestamp('2026-11-04T09:12:00.000Z').toISOString(), date.toISOString());
   assert.throws(() => parseDbTimestamp('not-a-date'), /Invalid timestamp/);
+});
+
+test('marking a document requires an explicit instant, so a retry records the same time', async () => {
+  const repository = new SqlDocumentRepository({ client: fakeClient(() => ({ rows: [] })) });
+
+  await assert.rejects(() => repository.markIndexed('8200001', { version: 7 }), /explicit Date/);
+  await assert.rejects(() => repository.markAnalyzed('8200001', { version: 7 }), /explicit Date/);
 });

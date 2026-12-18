@@ -6,6 +6,9 @@ modules:
     - key: schema-migration-consumer
       queue: schema
       function: schema-migration
+    - key: analyze-document-consumer
+      queue: analysis
+      function: analyze-document
   macro:
     - key: confluence-macro
       resource: main-ui-kit/entry
@@ -28,6 +31,12 @@ modules:
     - key: schema-migration
       handler: handlers/consumers/schema-migration.handler
       timeoutSeconds: 900
+    - key: analyze-document
+      handler: handlers/consumers/analyze-document.handler
+      timeoutSeconds: 900
+permissions:
+  scopes:
+    - read:content:confluence
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit

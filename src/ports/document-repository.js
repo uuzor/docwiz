@@ -42,10 +42,12 @@ export class DocumentRepository {
     throw new Error('listBySpace not implemented');
   }
 
+  /** `at` is required: the same retried write must record the same instant. */
   async markIndexed(_documentId, _details) {
     throw new Error('markIndexed not implemented');
   }
 
+  /** `at` is required: the same retried write must record the same instant. */
   async markAnalyzed(_documentId, _details) {
     throw new Error('markAnalyzed not implemented');
   }

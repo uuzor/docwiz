@@ -249,6 +249,14 @@ export class SqlAnnotationRepository extends AnnotationRepository {
     return true;
   }
 
+  /**
+   * A retired annotation has no successor: `superseded_by` stays NULL and the event payload
+   * records why. Reusing supersede keeps one projection and one event shape.
+   */
+  async retire(id, { at, reason = null } = {}) {
+    return this.supersede(id, null, { at, reason });
+  }
+
   async listEvents(annotationId, { limit = 50 } = {}) {
     const rows = await this.select(SELECT_EVENTS, [annotationId, clampLimit(limit)]);
     return rows.map((row) => ({

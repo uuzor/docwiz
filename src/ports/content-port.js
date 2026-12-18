@@ -17,6 +17,7 @@ export const AUTHOR_SOURCES = Object.freeze([
  * @property {string} documentId   page id, or attachment id once attachments land
  * @property {string} sourceKind   page | blogpost | attachment
  * @property {string} spaceKey
+ * @property {string} spaceId    Atlassian space id; documents.space_id is NOT NULL
  * @property {string} title
  * @property {number} version
  * @property {string} updatedAt    ISO 8601

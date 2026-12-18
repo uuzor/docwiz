@@ -350,3 +350,58 @@ worse (56%), so the completeness instruction does the work that batching was com
 
 TokenRouter's `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` answers 403
 `insufficient_user_quota` despite the name.
+
+## Persistence: page to rendered annotation
+
+`core/use-cases/analyze-document.js` is the single path from a stored document to stored
+annotations. Every dependency is a port, so the same code runs against fixtures and in-memory
+repositories in tests and against Confluence, Forge SQL and Forge LLMs in production.
+
+The rules it enforces, each with a test:
+
+| Rule | Why |
+|---|---|
+| `now` is required, never defaulted | Annotation and event ids derive from their inputs; a retried run must reproduce them |
+| A model failure writes nothing | The model call happens before any write, so a timeout cannot leave a half-analyzed document |
+| Only machine statuses are superseded or retired | `verified`, `rejected` and `resolved` are human history; re-analysis does not erase a decision |
+| A vanished finding is retired, not deleted | `retire()` sets `superseded_by = NULL` and writes a `superseded` event with the reason |
+| Authorship comes from `snapshot.author` only | `buildAnnotations` never reads an author from model output |
+
+`core/annotation-view.js` decides what the macro may show: only the analyzed version, never a
+superseded row. It is pure, so the rendering rules are tested without a Forge runtime.
+
+### Wiring
+
+- `getAnnotations` (resolver) reads SQL and returns the view. Resolvers get 25 s, so they never
+  call a model.
+- `requestAnalysis` (resolver) pushes to the `analysis` queue with `requestedAt` stamped once.
+  A Forge retry reuses that instant, so it rewrites the same events instead of a second audit trail.
+- `handlers/consumers/analyze-document.js` runs the use case with 900 s, `ConfluenceSource`,
+  Forge SQL and `ForgeLlm`.
+- `ConfluenceSource` requests `.asUser()`, so a user cannot see annotations from a page they
+  cannot read.
+- Manifest adds the `analysis` consumer, the `analyze-document` function and the
+  `read:content:confluence` scope.
+
+### Verify locally
+
+```bash
+npm run persist:demo            # real model, in-memory repositories, prints the macro view
+npm run persist:demo -- 8200003
+npm test                        # 99 unit tests
+DOCWIZ_SQL_URL=... npm run test:integration
+```
+
+`test/integration/analyze-document.tidb.test.js` proves the same rules survive the SQL adapter.
+It skips without `DOCWIZ_SQL_URL`, and this environment has no database server, so the SQL path
+is covered by tests that have not been run here — run them before deploying.
+
+### Known gaps
+
+- Nothing triggers analysis automatically yet: no `avi:confluence:updated:page` event handler and
+  no scheduled reconciliation. Analysis is user-initiated from the macro.
+- `@forge/llm` and `@forge/sql` only resolve inside the Forge runtime, so the deployed adapters are
+  unverified until the first deploy.
+- Priority scoring is generous: the Q3 brief fixture produced 8 high and 2 medium, no critical.
+  The model's own priority is weighted heavily in `core/priority.js`; revisit once there is more
+  than one document to calibrate against.
