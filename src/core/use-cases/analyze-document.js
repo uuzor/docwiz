@@ -72,13 +72,17 @@ export async function analyzeDocument({
     minConfidence,
   });
 
+  // Analyzing an older version must not move the document backwards: the page may already be
+  // ahead, and `current_version` is what the crawl and the UI use to decide what is stale.
+  const existing = await documentRepository.findById(documentId);
+
   await documentRepository.upsert({
     documentId,
     sourceKind: snapshot.ref.sourceKind,
     spaceKey: snapshot.ref.spaceKey,
     spaceId: snapshot.ref.spaceId,
     title: snapshot.ref.title,
-    currentVersion: versionNumber,
+    currentVersion: Math.max(existing?.currentVersion ?? 0, versionNumber),
     analyzedVersion: versionNumber,
     contentHash: createHash('sha256').update(text).digest('hex'),
     tokenEstimate: Math.ceil(text.length / 4),
