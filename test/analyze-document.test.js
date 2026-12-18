@@ -7,7 +7,11 @@ import { DocumentSource } from '../src/ports/content-port.js';
 import { FixtureSource } from '../src/infrastructure/confluence/fixture-source.js';
 import { CORPUS_DIR } from './fixtures/index.js';
 import { fakeLlm } from './support/fake-llm.js';
-import { InMemoryAnnotationRepository, InMemoryDocumentRepository } from '../src/infrastructure/memory/repositories.js';
+import {
+  InMemoryAnnotationRepository,
+  InMemoryConfigRepository,
+  InMemoryDocumentRepository,
+} from '../src/infrastructure/memory/repositories.js';
 
 const NOW = new Date('2026-12-17T09:00:00.000Z');
 const AUTHOR = { accountId: '712020:bb22', displayName: 'Marcus Lee' };
@@ -81,7 +85,7 @@ test('persists the document and the annotations the model proposed', async () =>
 
   const document = await documentRepository.findById('8200002');
   assert.equal(document.analyzedVersion, 3);
-  assert.equal(document.indexState, 'indexed');
+  assert.equal(document.indexState, 'pending', 'analysis does not claim to have indexed the page');
   assert.equal(document.spaceId, '32901');
   assert.match(document.contentHash, /^[0-9a-f]{64}$/);
 
@@ -285,6 +289,22 @@ test('calibration runs inside the use case, so noise never reaches the store', a
   assert.equal(result.kept, 2, 'the low-confidence finding is not published');
   assert.equal(result.suppressed.lowConfidence, 1);
   assert.equal((await annotationRepository.listByDocument('8200002')).length, 2);
+});
+
+test('a configured floor also moves the needs-verification threshold', async () => {
+  // The trust threshold follows the publication floor from app_config: tuned down to
+  // 0.50 per space, a 0.60 finding publishes as inferred instead of needs_verification.
+  const source = new ScriptedSource({ text: 'The launch is blocked on pricing.' });
+  const llm = fakeLlm([[{ quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.6 }]]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  const result = await run({
+    configRepository: new InMemoryConfigRepository({ 'analysis.confidence_floor': '0.5' }),
+  });
+
+  assert.equal(result.kept, 1);
+  const [stored] = await annotationRepository.listByDocument('8200002');
+  assert.equal(stored.status, 'inferred');
 });
 
 test('a finding the policy suppresses is retired for the right reason', async () => {

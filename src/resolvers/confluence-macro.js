@@ -28,6 +28,11 @@ resolver.define('requestAnalysis', async (request) => {
 
   // The instant is stamped here, once. The consumer reuses it on every retry, so a retried job
   // writes the same supersession events instead of a second audit trail.
+  //
+  // This manual path deliberately bypasses the enqueueAnalysis gates — excluded spaces
+  // and the daily token budget — because a user clicking Analyze asked for this page.
+  // The spend is still ledgered by the consumer, so it counts against the space budget
+  // for the next automatic call. See core/budget.js.
   await new Queue({ key: 'analysis' }).push({
     body: {
       documentId,

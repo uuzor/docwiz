@@ -335,7 +335,27 @@ cut it.
 
 ---
 
-### W9 — Space index: the corpus layer
+### W9 — Space index: the corpus layer — DONE (2026-12-18)
+
+**Landed.** `core/blocks.js` (paragraph blocks with exact offsets), `core/entities.js` (money,
+percent, date, quarter, duration — no people, by design), `core/links.js` (`<ri:page>` references
+from storage), `core/use-cases/index-document.js` + `index-space.js` (resumable, claimed, budgeted),
+`ports/corpus-repository.js` + `space-repository.js` with SQL and in-memory implementations,
+migrations v013/v014, and the hourly `scheduledTrigger`.
+
+**Acceptance, measured.** Five golden pages → five `documents` rows `indexed`, 45 blocks, zero model
+calls, and a second run does no work (`indexed: 0, skipped: 5`). Kill-and-resume is covered by
+`test/index-space.test.js`: a budget-limited run saves its cursor and the next run continues from it.
+222 unit + 35 integration tests green.
+
+**Two things this forced.** `segmentText` returns one segment for a whole page (it splits on blank
+lines and the extractor emits single newlines), so blocks split on newlines instead. And analysis
+used to write `index_state='indexed'`, which made the state mean "analysed"; it no longer writes it,
+and `stale` is now set by the event path so the crawl knows what to pick up.
+
+**Still open.** The admin surface (W11) is what writes `index.spaces`; until then the trigger logs
+`no_spaces_configured`. No retention policy yet. The corpus has no structural links, so W10 needs
+title-mention resolution in text.
 
 **What exists today.** Nothing that indexes. `listDocuments` is implemented against v2 with cursor
 pagination and has tests, but **no use case, handler or schedule calls it**. `index_state` is written
@@ -672,6 +692,8 @@ Never cut: E0, W6's verify button, W1's honesty, the credit cap.
 - [ ] A whole space is indexed with zero model calls, and a run killed mid-crawl resumes without
       duplicates.
 - [ ] A six-sentence page yields at most three defensible findings, pinned by a fixture suite.
+      _(Not met by prompt v3 alone — measured 6 ranked findings, count unchanged. Remaining lever
+      is the view (critical/high by default) or a golden-validated density cap. See W13.)_
 - [ ] Two documents disagreeing about the same milestone produce exactly one contradiction finding,
       carrying both quotes and links to both pages.
 - [ ] Cost guard and kill switch exist and are tested.

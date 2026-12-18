@@ -6,6 +6,7 @@ import { migrate } from '../../infrastructure/storage/sql/migrate.js';
 import { SqlConfigRepository } from '../../infrastructure/storage/sql/repositories/config-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
 import { SqlJobRepository } from '../../infrastructure/storage/sql/repositories/job-repository.js';
+import { SqlLlmUsageRepository } from '../../infrastructure/storage/sql/repositories/llm-usage-repository.js';
 
 /**
  * Product event entry point. The trigger function only decides and enqueues: it has to finish
@@ -22,6 +23,7 @@ export async function handler(event) {
     documentRepository: new SqlDocumentRepository(),
     jobRepository: new SqlJobRepository(),
     configRepository: new SqlConfigRepository(),
+    llmUsageRepository: new SqlLlmUsageRepository(),
   });
 
   try {

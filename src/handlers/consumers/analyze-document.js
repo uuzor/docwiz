@@ -1,3 +1,4 @@
+import { llmUsageId } from '../../core/ids.js';
 import { assertInstant } from '../../core/instant.js';
 import { analyzeDocument } from '../../core/use-cases/analyze-document.js';
 import { ConfluenceSource } from '../../infrastructure/confluence/confluence-source.js';
@@ -6,6 +7,7 @@ import { SqlAnnotationRepository } from '../../infrastructure/storage/sql/reposi
 import { SqlConfigRepository } from '../../infrastructure/storage/sql/repositories/config-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
 import { SqlJobRepository } from '../../infrastructure/storage/sql/repositories/job-repository.js';
+import { SqlLlmUsageRepository } from '../../infrastructure/storage/sql/repositories/llm-usage-repository.js';
 import { migrate } from '../../infrastructure/storage/sql/migrate.js';
 
 /**
@@ -41,6 +43,8 @@ export async function handler(event) {
       now: requestedAt,
     });
 
+    await recordUsage({ documentId, versionNumber: result.version, jobId, requestedAt, result });
+
     if (jobId) await jobs.finish(jobId, 'succeeded', requestedAt, null);
 
     // Kept small: log lines are capped per invocation and the result is already in SQL.
@@ -51,6 +55,12 @@ export async function handler(event) {
 
     return result;
   } catch (error) {
+    // A platform quota refusal spent no tokens but is still a ledger fact an admin
+    // needs to see ("why did analysis stop?"), so it is recorded before the job closes.
+    if (error?.code === 'quota_exceeded') {
+      await recordUsage({ documentId, versionNumber: null, jobId, requestedAt, outcome: 'quota' });
+    }
+
     // A job left `running` would swallow every later event for this version, so it is closed as
     // failed. Failed jobs are reclaimable, so the next edit retries the work.
     if (jobId) {
@@ -61,5 +71,28 @@ export async function handler(event) {
       }
     }
     throw error;
+  }
+}
+
+/**
+ * Writes the token ledger row for this call. Best-effort by design: the findings are
+ * already persisted and correct, so a ledger failure must not fail a successful
+ * analysis (or burn a second model call on the retry). The derived id makes a
+ * retried recording converge on the same row instead of double-counting spend.
+ */
+async function recordUsage({ documentId, versionNumber, jobId, requestedAt, result = null, outcome = 'ok' }) {
+  try {
+    await new SqlLlmUsageRepository().record({
+      id: llmUsageId({ documentId, versionNumber, jobId, requestedAt }),
+      documentId,
+      model: result?.model ?? 'unknown',
+      tokensIn: result?.usage?.tokensIn ?? 0,
+      tokensOut: result?.usage?.tokensOut ?? 0,
+      credits: 0,
+      outcome,
+      at: requestedAt,
+    });
+  } catch (recordError) {
+    console.error(`could not record llm usage for ${documentId}: ${recordError.message}`);
   }
 }

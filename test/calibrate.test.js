@@ -65,6 +65,34 @@ test('severity decides the merge even when the weaker claim is longer', () => {
   assert.equal(kept[0].category, 'risk');
 });
 
+test('suppressed keys name the loser when a stronger claim replaces the incumbent', () => {
+  const { kept, suppressed } = calibrate({
+    annotations: [
+      finding({ spanStart: 0, spanEnd: 50, category: 'question', priority: 'low', confidence: 0.9 }),
+      finding({ spanStart: 10, spanEnd: 20, category: 'risk', priority: 'critical', confidence: 0.9 }),
+    ],
+  });
+
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].category, 'risk');
+  assert.deepEqual(suppressed.keys, ['question:hash-0'], 'the replaced incumbent is the suppressed finding, not the winner');
+});
+
+test('a publishable claim beats a severe claim below the floor', () => {
+  // Merge-before-floor must not let an unpublished critical claim take a confident
+  // restatement down with it: eligibility outranks severity in the merge.
+  const { kept, suppressed } = calibrate({
+    annotations: [
+      finding({ spanStart: 0, spanEnd: 50, category: 'risk', priority: 'critical', confidence: 0.6 }),
+      finding({ spanStart: 10, spanEnd: 20, category: 'requirement', priority: 'high', confidence: 0.95 }),
+    ],
+  });
+
+  assert.deepEqual(kept.map((entry) => entry.category), ['requirement']);
+  assert.equal(suppressed.overlapping, 1);
+  assert.deepEqual(suppressed.keys, ['risk:hash-0']);
+});
+
 test('adjacent spans are different findings, not duplicates', () => {
   const { kept, suppressed } = calibrate({
     annotations: [finding({ spanStart: 0, spanEnd: 10 }), finding({ spanStart: 10, spanEnd: 20 })],

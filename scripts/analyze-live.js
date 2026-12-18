@@ -17,6 +17,7 @@ import { writeFile } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 
 import { buildAnnotations } from '../src/core/analyze.js';
+import { parseConfidenceFloor, parseMaxFindings } from '../src/core/analysis-settings.js';
 import { calibrate } from '../src/core/calibrate.js';
 import { parseCandidates } from '../src/core/extract.js';
 import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../src/core/prompt.js';
@@ -90,7 +91,14 @@ const { annotations: proposed, dropped } = buildAnnotations({
 
 // Measure what production would publish, not what the model proposed: the floor, the merge and
 // the cap are part of the pipeline now, and a comparison that skips them flatters the model.
-const { kept: annotations, suppressed } = calibrate({ annotations: proposed });
+// Production reads the thresholds from app_config per space; this script has no config store,
+// so DOCWIZ_CONFIDENCE_FLOOR / DOCWIZ_MAX_FINDINGS mirror a configured space, and the built-in
+// defaults otherwise match production's defaults.
+const { kept: annotations, suppressed } = calibrate({
+  annotations: proposed,
+  confidenceFloor: parseConfidenceFloor(process.env.DOCWIZ_CONFIDENCE_FLOOR),
+  maxFindings: parseMaxFindings(process.env.DOCWIZ_MAX_FINDINGS),
+});
 
 if (outPath) {
   await writeFile(
@@ -130,6 +138,9 @@ if (outPath) {
 }
 
 console.log(`prompt     ${promptVersion}`);
+console.log(
+  `calibration floor ${parseConfidenceFloor(process.env.DOCWIZ_CONFIDENCE_FLOOR)}, cap ${parseMaxFindings(process.env.DOCWIZ_MAX_FINDINGS)}`,
+);
 console.log(`model      ${model ?? '(none)'}`);
 console.log(`segments   ${segments.length} of ${allSegments.length} in ${batches.length} batch(es), ${failures} failed`);
 console.log(`tokens     in ${tokensIn} / out ${tokensOut} in ${(elapsed / 1000).toFixed(1)}s`);

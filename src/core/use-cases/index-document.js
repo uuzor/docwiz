@@ -1,0 +1,105 @@
+import { createHash } from 'node:crypto';
+
+import { buildBlocks } from '../blocks.js';
+import { extractEntities } from '../entities.js';
+import { assertInstant } from '../instant.js';
+import { documentLinkId } from '../ids.js';
+import { extractPageLinks } from '../links.js';
+
+/**
+ * One page into the corpus. Deterministic and free: no model, no network beyond the source read.
+ *
+ * Two skips keep a repeated crawl cheap, and both are safe because `indexed` means the blocks for
+ * `current_version` were written:
+ * - the page's version is the one already indexed, so its body is never fetched;
+ * - the version moved but the text hashes the same (a label or a permission change), so the blocks
+ *   are kept and only the version marker moves.
+ *
+ * `indexing` is written before the rows and `indexed` after them. A killed invocation therefore
+ * leaves a page that the next run re-indexes instead of a page that claims to be indexed with half
+ * its blocks.
+ */
+export async function indexDocument({ ref, source, documentRepository, corpusRepository, now }) {
+  if (!ref?.documentId) throw new TypeError('indexDocument needs a document ref');
+  assertInstant(now, 'indexDocument now');
+
+  const existing = await documentRepository.findById(ref.documentId);
+  if (existing?.indexState === 'indexed' && existing.currentVersion === ref.version) {
+    return { documentId: ref.documentId, version: ref.version, skipped: true, reason: 'unchanged', blocks: 0, links: 0 };
+  }
+
+  const snapshot = await source.fetchDocument(ref.documentId);
+  const text = source.extractText(snapshot);
+  const contentHash = createHash('sha256').update(text).digest('hex');
+  const version = Number.isInteger(snapshot?.ref?.version) ? snapshot.ref.version : ref.version;
+
+  if (existing?.indexState === 'indexed' && existing.contentHash === contentHash) {
+    await documentRepository.markIndexed(ref.documentId, { version, contentHash, at: now });
+    return { documentId: ref.documentId, version, skipped: true, reason: 'same_content', blocks: 0, links: 0 };
+  }
+
+  const blocks = buildBlocks(text).map((block) => ({ ...block, entities: extractEntities(block.text) }));
+  const links = extractPageLinks(snapshot.bodyStorage).map((link) => ({
+    ...link,
+    id: documentLinkId({
+      documentId: ref.documentId,
+      versionNumber: version,
+      targetDocumentId: link.targetDocumentId,
+      targetTitle: link.targetTitle,
+    }),
+  }));
+
+  await documentRepository.upsert({
+    documentId: ref.documentId,
+    sourceKind: snapshot.ref.sourceKind ?? ref.sourceKind ?? 'page',
+    containerId: existing?.containerId ?? null,
+    spaceKey: snapshot.ref.spaceKey ?? ref.spaceKey,
+    spaceId: snapshot.ref.spaceId ?? ref.spaceId,
+    title: snapshot.ref.title ?? ref.title ?? '',
+    fileName: existing?.fileName ?? null,
+    mimeType: existing?.mimeType ?? null,
+    byteSize: existing?.byteSize ?? null,
+    tokenEstimate: Math.ceil(text.length / 4),
+    currentVersion: version,
+    analyzedVersion: existing?.analyzedVersion ?? null,
+    contentHash,
+    snapshotRef: existing?.snapshotRef ?? null,
+    indexState: 'indexing',
+    indexedAt: existing?.indexedAt ?? null,
+    lastAnalyzedAt: existing?.lastAnalyzedAt ?? null,
+    updatedAt: now,
+  });
+
+  const written = await corpusRepository.replaceDocumentVersion({
+    documentId: ref.documentId,
+    versionNumber: version,
+    blocks,
+    links,
+  });
+
+  // The version history is what makes "who wrote this" answerable for a version we can no longer
+  // fetch: Confluence v2 serves the current body only. A version whose author metadata is missing
+  // is not recorded rather than recorded with an invented author — attribution is the product.
+  if (snapshot.author?.accountId) {
+    await corpusRepository.recordVersion({
+      documentId: ref.documentId,
+      versionNumber: version,
+      author: snapshot.author,
+      authorSource: snapshot.authorSource ?? 'version_history',
+      // The version's own creation time is not exposed by the pages API; the page's last-updated
+      // instant is the closest honest value and is exact for the version we just read.
+      createdAt: snapshot.ref.updatedAt ? new Date(snapshot.ref.updatedAt) : now,
+      contentHash,
+    });
+  }
+
+  await documentRepository.markIndexed(ref.documentId, { version, contentHash, at: now });
+
+  return {
+    documentId: ref.documentId,
+    version,
+    skipped: false,
+    blocks: written.blocks,
+    links: written.links,
+  };
+}

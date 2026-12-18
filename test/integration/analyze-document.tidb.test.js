@@ -75,7 +75,7 @@ test('the use case persists a document and its annotations through Forge SQL', {
 
   const document = await state.documents.findById(DOCUMENT_ID);
   assert.equal(document.analyzedVersion, 3);
-  assert.equal(document.indexState, 'indexed');
+  assert.equal(document.indexState, 'pending', 'analysis leaves indexing to the crawl');
   assert.equal(document.lastAnalyzedAt.toISOString(), NOW.toISOString());
 
   const stored = await state.annotations.listByDocument(DOCUMENT_ID);

@@ -41,7 +41,7 @@ export function calibrate({
 
   // Merge first: a restatement of a confident finding is a duplicate, not a doubtful one, and
   // counting it as low confidence would blame the wrong thing.
-  const merged = mergeOverlaps(annotations, suppressed);
+  const merged = mergeOverlaps(annotations, suppressed, confidenceFloor);
 
   const aboveFloor = [];
   for (const annotation of merged) {
@@ -59,10 +59,12 @@ export function calibrate({
 }
 
 /**
- * Two findings on one sentence are one finding. The winner is the stronger claim: severity first,
- * then confidence, then the longer span, which carries more of the sentence's meaning.
+ * Two findings on one sentence are one finding. The winner is the strongest *publishable*
+ * claim: a finding at or above the confidence floor beats one below it (an unpublished
+ * critical finding is worth less than a published high one), then severity, then confidence,
+ * then the longer span, which carries more of the sentence's meaning.
  */
-function mergeOverlaps(annotations, suppressed) {
+function mergeOverlaps(annotations, suppressed, confidenceFloor) {
   const kept = [];
 
   for (const annotation of [...annotations].sort(bySpanStart)) {
@@ -73,9 +75,16 @@ function mergeOverlaps(annotations, suppressed) {
       continue;
     }
 
+    // Record the loser, whichever side it is on: `suppressed.keys` is how retirePrevious
+    // distinguishes "policy chose not to publish" from "the text disappeared", and naming
+    // the winner there would silently retire a replaced incumbent for the wrong reason.
     suppressed.overlapping += 1;
-    suppressed.keys.push(keyOf(annotation));
-    if (isStronger(annotation, kept[index])) kept[index] = annotation;
+    if (isStronger(annotation, kept[index], confidenceFloor)) {
+      suppressed.keys.push(keyOf(kept[index]));
+      kept[index] = annotation;
+    } else {
+      suppressed.keys.push(keyOf(annotation));
+    }
   }
 
   return kept;
@@ -111,7 +120,14 @@ function overlaps(left, right) {
   return left.spanStart < right.spanEnd && right.spanStart < left.spanEnd;
 }
 
-function isStronger(candidate, incumbent) {
+function isStronger(candidate, incumbent, confidenceFloor) {
+  // Eligibility first: without it, a severe-but-unconfident claim wins the merge and then
+  // dies at the floor, taking its confident restatement down with it — zero findings for
+  // a sentence that held a perfectly publishable one.
+  const byEligibility =
+    Number(isConfidentEnough(candidate, confidenceFloor)) - Number(isConfidentEnough(incumbent, confidenceFloor));
+  if (byEligibility !== 0) return byEligibility > 0;
+
   const byRank = priorityRank(candidate.priority) - priorityRank(incumbent.priority);
   if (byRank !== 0) return byRank < 0;
 

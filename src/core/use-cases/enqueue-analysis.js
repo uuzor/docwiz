@@ -1,3 +1,5 @@
+import { readDailyTokenBudget } from '../analysis-settings.js';
+import { budgetDecision } from '../budget.js';
 import { EXCLUDED_SPACES_KEY, isSpaceExcluded, parseExcludedSpaces } from '../corpus.js';
 import { analysisJobId } from '../ids.js';
 import { parsePageEvent } from '../page-event.js';
@@ -9,13 +11,39 @@ import { parsePageEvent } from '../page-event.js';
  * Order matters: claim the job before reading the document, because the claim is the only
  * atomic step. Two concurrent deliveries both pass a version check; only one passes the insert.
  */
-export async function enqueueAnalysis(event, { queue, documentRepository, jobRepository, configRepository }) {
+export async function enqueueAnalysis(
+  event,
+  { queue, documentRepository, jobRepository, configRepository, llmUsageRepository = null },
+) {
   const parsed = parsePageEvent(event);
   if (!parsed.ok) return { queued: false, reason: parsed.reason };
 
   const excluded = parseExcludedSpaces(await configRepository.get(EXCLUDED_SPACES_KEY));
   if (isSpaceExcluded(parsed.spaceKey, excluded)) {
     return { queued: false, reason: 'space_excluded', spaceKey: parsed.spaceKey };
+  }
+
+  // The budget gate runs before the job claim, on purpose: a version refused for
+  // budget reasons must stay claimable — by tomorrow's event, by a reconciliation
+  // sweep, or after the admin raises the cap. Claiming first would burn the version
+  // the way `already_analyzed` does. The sum is only read when a budget is actually
+  // configured, so the common unconfigured path costs no ledger query.
+  // The manual macro path does not come through here and is not gated (see core/budget.js).
+  if (llmUsageRepository) {
+    const budgetTokens = await readDailyTokenBudget({ configRepository, spaceKey: parsed.spaceKey });
+    if (budgetTokens !== null) {
+      const usedTokens = await llmUsageRepository.sumTokensForSpaceOnDay(parsed.spaceKey, { dayStart: parsed.at });
+      const decision = budgetDecision({ usedTokens, budgetTokens });
+      if (!decision.allowed) {
+        return {
+          queued: false,
+          reason: 'budget_exceeded',
+          spaceKey: parsed.spaceKey,
+          usedTokens: decision.usedTokens,
+          budgetTokens: decision.budgetTokens,
+        };
+      }
+    }
   }
 
   const jobId = analysisJobId({ documentId: parsed.documentId, versionNumber: parsed.versionNumber });
@@ -28,9 +56,17 @@ export async function enqueueAnalysis(event, { queue, documentRepository, jobRep
   });
   if (!claimed) return { queued: false, reason: 'duplicate', jobId };
 
+  const document = await documentRepository.findById(parsed.documentId);
+
+  // The page moved past what was indexed, so its blocks are now describing old text. Marking it
+  // here costs one write and lets the hourly crawl know what to pick up; without this the state
+  // would only ever be written by the crawl and `stale` would never appear.
+  if (document?.indexState === 'indexed' && parsed.versionNumber > document.currentVersion) {
+    await documentRepository.markStale(parsed.documentId, { version: parsed.versionNumber, at: parsed.at });
+  }
+
   // An event can arrive for a version we already analyzed — a page restored, or a delivery that
   // overtook a manual run. The job is closed as skipped rather than left queued forever.
-  const document = await documentRepository.findById(parsed.documentId);
   if (document?.analyzedVersion !== null && document?.analyzedVersion >= parsed.versionNumber) {
     await jobRepository.finish(jobId, 'skipped', parsed.at, null);
     return { queued: false, reason: 'already_analyzed', jobId };

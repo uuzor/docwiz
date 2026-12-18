@@ -83,6 +83,8 @@ test('all expected tables exist exactly once', () => {
     'subject_cache',
     'jobs',
     'llm_usage',
+    'document_blocks',
+    'document_links',
   ]) {
     assert.ok(tables.includes(table), `missing table: ${table}`);
   }

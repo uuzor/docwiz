@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { buildAnnotations, MIN_CONFIDENCE } from '../analyze.js';
+import { buildAnnotations } from '../analyze.js';
 import { calibrate } from '../calibrate.js';
 import { readAnalysisSettings } from '../analysis-settings.js';
 import { parseCandidates } from '../extract.js';
@@ -39,7 +39,11 @@ export async function analyzeDocument({
   now,
   promptVersion = DEFAULT_PROMPT_VERSION,
   maxCompletionTokens = 8000,
-  minConfidence = MIN_CONFIDENCE,
+  // Null means "follow the publication floor": the trust threshold (needs_verification)
+  // and the calibration floor are one number in production, read from app_config, so
+  // tuning one without the other cannot quietly split them. An explicit value still
+  // wins, for tests that exercise the status rule in isolation.
+  minConfidence = null,
   configRepository = null,
   confidenceFloor = null,
   maxFindings = null,
@@ -61,6 +65,10 @@ export async function analyzeDocument({
     throw new Error(`Document ${documentId} has no extractable text`);
   }
 
+  // Read the policy before building annotations: the needs-verification threshold inside
+  // buildAnnotations follows the same floor calibration will publish at (see minConfidence).
+  const settings = await readAnalysisSettings({ configRepository, spaceKey: snapshot.ref.spaceKey });
+
   const segments = segmentText(text);
   const messages = buildAnalysisPrompt({ segments, title: snapshot.ref.title, version: promptVersion });
   const response = await llm.complete({ messages, maxCompletionTokens });
@@ -75,12 +83,11 @@ export async function analyzeDocument({
     author: snapshot.author,
     authorSource: snapshot.authorSource,
     createdAt: now,
-    minConfidence,
+    minConfidence: minConfidence ?? confidenceFloor ?? settings.confidenceFloor,
   });
 
   // Validation keeps what is true; calibration keeps what is worth a reader's attention. The
   // thresholds are read per space so they can be tuned against real output without a deploy.
-  const settings = await readAnalysisSettings({ configRepository, spaceKey: snapshot.ref.spaceKey });
   const { kept: publishable, suppressed } = calibrate({
     annotations,
     confidenceFloor: confidenceFloor ?? settings.confidenceFloor,
@@ -103,8 +110,10 @@ export async function analyzeDocument({
     analyzedVersion,
     contentHash: createHash('sha256').update(text).digest('hex'),
     tokenEstimate: Math.ceil(text.length / 4),
-    indexState: 'indexed',
-    indexedAt: now,
+    // Analysis does not index. Claiming `indexed` here made the state mean "analysed", which is the
+    // lie that hid the missing corpus layer; the crawl owns these two fields now.
+    indexState: existing?.indexState ?? 'pending',
+    indexedAt: existing?.indexedAt ?? null,
     lastAnalyzedAt: now,
     updatedAt: now,
   });

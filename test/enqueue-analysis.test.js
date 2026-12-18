@@ -6,6 +6,7 @@ import {
   InMemoryConfigRepository,
   InMemoryDocumentRepository,
   InMemoryJobRepository,
+  InMemoryLlmUsageRepository,
 } from '../src/infrastructure/memory/repositories.js';
 
 const AT = '2026-12-17T09:30:00.000Z';
@@ -29,7 +30,7 @@ function pageEvent({ id = '4063482', version = 4, spaceKey = 'solenym', status =
   };
 }
 
-function harness({ config = {}, documents = [] } = {}) {
+function harness({ config = {}, documents = [], llmUsageRepository = null } = {}) {
   const pushed = [];
   const queue = { push: async (message) => pushed.push(message) };
   const documentRepository = new InMemoryDocumentRepository();
@@ -41,8 +42,24 @@ function harness({ config = {}, documents = [] } = {}) {
   return {
     pushed,
     jobRepository,
-    run: (event) => enqueueAnalysis(event, { queue, documentRepository, jobRepository, configRepository }),
+    run: (event) =>
+      enqueueAnalysis(event, { queue, documentRepository, jobRepository, configRepository, llmUsageRepository }),
   };
+}
+
+async function seededUsage(tokensIn, at = new Date(AT)) {
+  const llmUsageRepository = new InMemoryLlmUsageRepository();
+  await llmUsageRepository.record({
+    id: `seed-${at.toISOString()}-${tokensIn}`,
+    documentId: '4063482',
+    spaceKey: 'solenym',
+    model: 'claude-haiku-5-5',
+    tokensIn,
+    tokensOut: 0,
+    outcome: 'ok',
+    at,
+  });
+  return llmUsageRepository;
 }
 
 test('an edit queues exactly one analysis, stamped with the event instant', async () => {
@@ -155,4 +172,96 @@ test('a draft is refused without creating a job row', async () => {
   assert.equal(result.queued, false);
   assert.equal(result.reason, 'not_current');
   assert.equal(jobRepository.rows.size, 0);
+});
+
+test('a space at its daily token budget is refused before the job is claimed', async () => {
+  const { pushed, run, jobRepository } = harness({
+    config: { 'analysis.daily_token_budget': '1000' },
+    llmUsageRepository: await seededUsage(1000),
+  });
+
+  const result = await run(pageEvent());
+
+  assert.equal(result.queued, false);
+  assert.equal(result.reason, 'budget_exceeded');
+  assert.equal(result.usedTokens, 1000);
+  assert.equal(result.budgetTokens, 1000);
+  assert.equal(pushed.length, 0);
+  assert.equal(jobRepository.rows.size, 0, 'budget refusal must not burn the version: tomorrow can still claim it');
+});
+
+test('without a configured budget the gate does not engage, however much was spent', async () => {
+  const { run } = harness({ llmUsageRepository: await seededUsage(999_999) });
+
+  assert.equal((await run(pageEvent())).queued, true);
+});
+
+test('a per-space budget of zero stops automatic analysis for that space only', async () => {
+  const { run } = harness({
+    config: {
+      'analysis.daily_token_budget': '500000',
+      'analysis.daily_token_budget:solenym': '0',
+    },
+    llmUsageRepository: await seededUsage(0),
+  });
+
+  const result = await run(pageEvent());
+  assert.equal(result.reason, 'budget_exceeded');
+  assert.equal(result.budgetTokens, 0);
+});
+
+test('yesterday\u2019s spend does not count against today\u2019s budget', async () => {
+  const { run } = harness({
+    config: { 'analysis.daily_token_budget': '1000' },
+    llmUsageRepository: await seededUsage(1000, new Date('2026-12-16T09:30:00.000Z')),
+  });
+
+  assert.equal((await run(pageEvent())).queued, true);
+});
+
+test('an edit past the indexed version marks the page stale, so the crawl picks it up', async () => {
+  const documents = new InMemoryDocumentRepository();
+  const jobRepository = new InMemoryJobRepository();
+  const configRepository = new InMemoryConfigRepository();
+  const queue = { push: async () => {} };
+  await documents.upsert({
+    documentId: '4063482',
+    sourceKind: 'page',
+    spaceKey: 'solenym',
+    spaceId: '32901',
+    title: 'solenym',
+    currentVersion: 4,
+    analyzedVersion: 4,
+    indexState: 'indexed',
+    indexedAt: new Date(AT),
+    updatedAt: new Date(AT),
+  });
+
+  await enqueueAnalysis(pageEvent({ version: 5 }), { queue, documentRepository: documents, jobRepository, configRepository });
+
+  const document = await documents.findById('4063482');
+  assert.equal(document.indexState, 'stale', 'the blocks describe text that has changed');
+  assert.equal(document.currentVersion, 5);
+});
+
+test('an edit to a page that was never indexed does not invent an index state', async () => {
+  const documents = new InMemoryDocumentRepository();
+  const jobRepository = new InMemoryJobRepository();
+  const configRepository = new InMemoryConfigRepository();
+  const queue = { push: async () => {} };
+  await documents.upsert({
+    documentId: '4063482',
+    sourceKind: 'page',
+    spaceKey: 'solenym',
+    spaceId: '32901',
+    title: 'solenym',
+    currentVersion: 4,
+    analyzedVersion: null,
+    indexState: 'pending',
+    updatedAt: new Date(AT),
+  });
+
+  await enqueueAnalysis(pageEvent({ version: 5 }), { queue, documentRepository: documents, jobRepository, configRepository });
+
+  assert.equal((await documents.findById('4063482')).indexState, 'pending');
 });

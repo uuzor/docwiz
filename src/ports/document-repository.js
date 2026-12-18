@@ -52,6 +52,14 @@ export class DocumentRepository {
     throw new Error('markAnalyzed not implemented');
   }
 
+  /**
+   * The page moved past the version that was indexed. Called from the event path, where the
+   * version is known without reading the body; the crawl is what brings it back to `indexed`.
+   */
+  async markStale(_documentId, _details) {
+    throw new Error('markStale not implemented');
+  }
+
   /** @returns {Promise<Record<string, number>>} counts keyed by index state */
   async countByState(_spaceKey) {
     throw new Error('countByState not implemented');
@@ -65,6 +73,7 @@ export function assertDocumentRepository(repository) {
     'listBySpace',
     'markIndexed',
     'markAnalyzed',
+    'markStale',
     'countByState',
   ];
   const missing = required.filter((method) => typeof repository?.[method] !== 'function');

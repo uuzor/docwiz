@@ -46,3 +46,26 @@ export function analysisJobId({ documentId, versionNumber }) {
   }
   return uuidFromSeed(['docwiz:analysis-job:v1', documentId, versionNumber].join('|'));
 }
+
+/**
+ * One link per (document, version, target). A retried index therefore rewrites the same row instead
+ * of adding a second edge to the graph.
+ */
+export function documentLinkId({ documentId, versionNumber, targetDocumentId = null, targetTitle = null }) {
+  if (!documentId) throw new TypeError('documentLinkId needs a documentId');
+  const target = targetDocumentId ? `id:${targetDocumentId}` : `title:${String(targetTitle ?? '').toLowerCase()}`;
+  return uuidFromSeed(['docwiz:document-link:v1', documentId, versionNumber ?? 0, target].join('|'));
+}
+
+/**
+ * One ledger row per logical model call. The anchor is the job when there is one
+ * (the job id already encodes document + version and is stable across consumer
+ * retries), otherwise the request instant stamped once by the resolver — either
+ * way a retry of the same call rewrites the same row instead of double-counting it.
+ */
+export function llmUsageId({ documentId, versionNumber = null, jobId = null, requestedAt }) {
+  if (!documentId) throw new TypeError('llmUsageId needs a documentId');
+  const stamp = requestedAt instanceof Date ? requestedAt.toISOString() : String(requestedAt ?? '');
+  const anchor = jobId ? `job:${jobId}` : `req:${stamp}`;
+  return uuidFromSeed(['docwiz:llm-usage:v1', documentId, versionNumber ?? 0, anchor].join('|'));
+}

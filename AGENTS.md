@@ -516,8 +516,10 @@ it as low confidence would blame the wrong thing.
 - **Confidence floor `0.7`** (`CONFIDENCE_FLOOR`) — the same number as `MIN_CONFIDENCE`, on purpose:
   one threshold for "trust without a human" and one for "publish at all". A missing confidence counts
   as below the floor; an unquantified finding cannot be defended.
-- **Merge overlapping spans** — severity, then confidence, then the longer span wins. Adjacent spans
-  (`end === start`) are not merged.
+- **Merge overlapping spans** — a claim at or above the floor beats one below it, then severity,
+  then confidence, then the longer span. Adjacent spans (`end === start`) are not merged.
+  `suppressed.keys` names the *loser* of each merge (verified by execution 2026-12-18: recording
+  the winner silently retired replaced incumbents as `no_longer_present`).
 - **Per-page cap `12`** (`MAX_FINDINGS_PER_PAGE`) — a backstop for a model that ignores the prompt.
 
 Measured on the five corpus documents with v3 and a live model:
@@ -595,3 +597,102 @@ Two things this measurement also taught, both worth remembering before trusting 
 - `npm run analyze:live` now applies calibration before printing, so the numbers it reports are what
   production would publish. Add `DOCWIZ_PROMPT=v2` to compare versions.
 - What the model returns can only be measured live. The unit suite pins the deterministic half.
+
+## The corpus layer (W9, 2026-12-18)
+
+One fused pipeline became two stages, because they have different cost models:
+
+| Stage | Model | Cost | Scope |
+| --- | --- | --- | --- |
+| Index | none | storage + time | the whole space, every page |
+| Analyse | yes | budgeted per space | the blocks that changed |
+
+Indexing a space can never spend credits. A test reads the three index-path modules and fails if
+`@forge/llm` appears in them, because that guarantee is worth more as a test than as a comment.
+
+### Blocks, and why not `segmentText`
+
+`segmentText` splits on blank lines, and `storageToText` turns each `</p>` into a **single** newline.
+On a real page that means one segment for the whole body — measured, not guessed: the campaign brief
+is 677 characters and segments as one block. `core/blocks.js` therefore splits on newlines, which
+is the paragraph and heading boundary in extracted text, and keeps exact offsets into the same string
+the analyzer reads.
+
+`kind` is inferred from the text (`heading` when short and unpunctuated, else `paragraph`), because
+the extractor drops the markup that would say so. A colon counts as a label (`Requirements:`), a
+question mark does not.
+
+Changing `storageToText` or `segmentText` still invalidates every stored span. That warning stands.
+
+### What the index stores
+
+- `document_blocks` — version, block id, ordinal, kind, offsets, text (capped at 4000 characters),
+  `char_count` (the untruncated length, so a cut block is visibly cut), a normalised fingerprint,
+  and entities as JSON.
+- `document_links` — page-to-page references read from `<ri:page>` in the storage body, because the
+  extracted text keeps no trace of a link. `resolved` is false when only a title was available.
+- `document_versions` — the version → author history the crawl discovers. This is what makes "who
+  wrote this" answerable for a version Confluence v2 can no longer serve.
+
+Entities are money, percentages, dates, quarters and durations. **People are deliberately absent:** a
+regex that guesses a name from "Tomas to own the fix" would put an invented attribution into the
+corpus, and attribution from metadata is the product. People come from page history and the Teamwork
+Graph.
+
+Measured on the golden corpus: 5 pages → 45 blocks (21 headings, 23 paragraphs), 0 links, 0 model
+calls, and a second run over the same pages does no work (`indexed: 0, skipped: 5`).
+
+**The corpus has no `<ri:page>` links at all** — its cross-references are prose ("supersedes
+ADR-009"). So the link path is covered by unit tests only, and W10 will have to resolve title
+mentions in text, not just structural links. That is a fact about the corpus, not a defect.
+
+### Resumability
+
+One invocation is capped at 900 s, the schedule offers `hour` and no cron, and a space may not fit in
+either. So:
+
+- the **opaque cursor** lives in `app_config` as `index.cursor:<spaceKey>`, because
+  `spaces.cursor_document_id` is 64 characters and a Confluence cursor is opaque and longer — storing
+  it there would truncate silently;
+- the **run state** lives on `spaces`: `state` (`indexing`/`idle`), `last_run_state`
+  (`running`/`complete`/`partial`/`failed`), `documents_indexed`, `last_full_run`, `last_error`;
+- the cursor is saved after every page of results, so a kill costs at most one page of work. The
+  re-indexed pages in that page are skipped by version, so nothing duplicates;
+- `claimRun` is insert-then-conditional-update, verified by reading the row back, because Forge SQL
+  does not report affected rows. A run older than `staleAfterMs` (30 min) is dead, not busy.
+
+The handler shares one deadline across spaces: three spaces at ten minutes each would be killed by
+Forge before the third finished.
+
+### The state machine, made honest
+
+`pending → indexing → indexed → stale → indexing → indexed`
+
+- `indexing` is written **before** the block rows and `indexed` after them, so a killed page is
+  re-indexed rather than trusted. A page left in `indexing` is never skipped.
+- `stale` is written by the **event path** (`enqueue-analysis`) when an event's version is past the
+  indexed version. Without that write the state would only ever be set by the crawl and `stale` would
+  never appear.
+- **Analysis no longer writes `indexState`.** It used to write `indexed`, which made the state mean
+  "analysed" — the naming lie that hid the missing corpus layer. It now preserves whatever the crawl
+  wrote and leaves `pending` for a page that was never indexed.
+
+Two skips keep a repeated crawl cheap: same version (no body fetch at all) and same content hash
+(version moved, blocks kept, marker moved). Both are safe because `indexed` means the blocks for
+`current_version` were written.
+
+### Cost
+
+Forge SQL has no batch statement and no transaction across statements, so one page is a delete plus
+one INSERT per block. 45 blocks is 45 round trips; a 500-page space is roughly 10k, which is why the
+crawl is resumable rather than fast. Multi-row `INSERT ... VALUES (...),(...)` would cut that, and is
+the first thing to try if a real space proves too slow.
+
+### Not done here
+
+- No admin surface: `index.spaces` (a JSON array in `app_config`) is the selection, and until W11
+  writes it the hourly trigger logs `no_spaces_configured` and does nothing. Indexing every space on
+  a site by default would be a surprise nobody asked for.
+- No retention: blocks accumulate per version. The privacy call (store block text in the tenant) is
+  settled, but per-space retention is still to build.
+- Nothing reads the corpus yet. W10 is the first consumer.

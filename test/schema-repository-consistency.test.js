@@ -6,8 +6,10 @@ import parserPackage from 'node-sql-parser';
 import { MIGRATIONS } from '../src/infrastructure/storage/sql/ddl.js';
 import * as annotations from '../src/infrastructure/storage/sql/repositories/annotation-repository.js';
 import * as configs from '../src/infrastructure/storage/sql/repositories/config-repository.js';
+import * as corpus from '../src/infrastructure/storage/sql/repositories/corpus-repository.js';
 import * as documents from '../src/infrastructure/storage/sql/repositories/document-repository.js';
 import * as jobs from '../src/infrastructure/storage/sql/repositories/job-repository.js';
+import * as spaces from '../src/infrastructure/storage/sql/repositories/space-repository.js';
 
 const { Parser } = parserPackage;
 const parser = new Parser();
@@ -65,6 +67,8 @@ const statements = [
   ...Object.entries(annotations).map(([name, query]) => [`annotations.${name}`, query]),
   ...Object.entries(jobs).map(([name, query]) => [`jobs.${name}`, query]),
   ...Object.entries(configs).map(([name, query]) => [`app_config.${name}`, query]),
+  ...Object.entries(corpus).map(([name, query]) => [`corpus.${name}`, query]),
+  ...Object.entries(spaces).map(([name, query]) => [`spaces.${name}`, query]),
 ].filter(([, query]) => typeof query === 'string' && /^(INSERT|UPDATE|SELECT)/i.test(query));
 
 test('repository statements exist to be checked', () => {

@@ -20,6 +20,13 @@ modules:
         expression: event.content.status == 'current'
         # If the expression itself fails, still invoke and log: a filter bug must not lose events.
         onError: RECEIVE_AND_LOG
+  scheduledTrigger:
+    # The corpus crawl. Forge offers fiveMinute|hour|day|week and no cron, and one invocation is
+    # capped at 900s, so the crawl is resumable: index-space.js saves its cursor every page of
+    # results and the next hour continues from there.
+    - key: index-spaces
+      function: index-spaces
+      interval: hour
   consumer:
     - key: schema-migration-consumer
       queue: schema
@@ -54,6 +61,9 @@ modules:
       timeoutSeconds: 900
     - key: page-events-handler
       handler: handlers/triggers/page-events.handler
+    - key: index-spaces
+      handler: handlers/schedules/index-spaces.handler
+      timeoutSeconds: 900
 permissions:
   scopes:
     # ConfluenceSource reads /wiki/api/v2/pages/{id} and /wiki/api/v2/spaces/{id}. API v2 only

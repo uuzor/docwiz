@@ -57,6 +57,7 @@ export const MARK_INDEXED = `UPDATE documents SET index_state = ?, indexed_at = 
 
 export const MARK_ANALYZED = `UPDATE documents SET analyzed_version = ?, last_analyzed_at = ?, updated_at = ? WHERE document_id = ?`;
 
+export const MARK_STALE = `UPDATE documents SET index_state = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
 export const COUNT_BY_STATE = `SELECT index_state, COUNT(*) AS total FROM documents WHERE space_key = ? GROUP BY index_state`;
 
 const MAX_LIMIT = 500;
@@ -159,6 +160,12 @@ export class SqlDocumentRepository extends DocumentRepository {
   async markAnalyzed(documentId, { version, at }) {
     const stamp = formatDbTimestamp(assertInstant(at, 'markAnalyzed at'));
     await this.run(MARK_ANALYZED, [version, stamp, stamp, documentId]);
+  }
+
+  async markStale(documentId, { version, at }) {
+    if (!Number.isInteger(version)) throw new TypeError('markStale needs an integer version');
+    const stamp = formatDbTimestamp(assertInstant(at, 'markStale at'));
+    await this.run(MARK_STALE, ['stale', version, stamp, documentId]);
   }
 
   async countByState(spaceKey) {

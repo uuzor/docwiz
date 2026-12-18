@@ -185,6 +185,51 @@ export const CREATE_LLM_USAGE = `CREATE TABLE IF NOT EXISTS llm_usage (
  * Ordered migration operations. Names are permanent: Forge records which operations have
  * already run per installation, so renaming one makes it run again. Append only.
  */
+
+/**
+ * The corpus layer. Blocks are the paragraph-sized units an annotation anchors to and the unit
+ * W10 compares across documents, so their text is stored at rest (decision 5): it is the
+ * customer's content, in the customer's tenant, and it is what makes similarity, contradiction
+ * adjudication and the shadow clone cheap and offline.
+ *
+ * `char_count` is the untruncated length, so a reader can tell a short block from a long one that
+ * was cut at the column width.
+ */
+export const CREATE_DOCUMENT_BLOCKS = `CREATE TABLE IF NOT EXISTS document_blocks (
+  document_id    VARCHAR(64)   NOT NULL,
+  version_number INT           NOT NULL,
+  block_id       VARCHAR(64)   NOT NULL,
+  ordinal        INT           NOT NULL,
+  kind           VARCHAR(24)   NOT NULL,
+  span_start     INT           NOT NULL,
+  span_end       INT           NOT NULL,
+  text           VARCHAR(4000) NOT NULL,
+  char_count     INT           NOT NULL,
+  fingerprint    CHAR(64)      NOT NULL,
+  entities_json  TEXT          NULL,
+  PRIMARY KEY (document_id, version_number, block_id),
+  INDEX idx_blocks_fingerprint (fingerprint),
+  INDEX idx_blocks_document (document_id, version_number, ordinal)
+)`;
+
+/**
+ * Page-to-page references found in the storage body. `resolved` is false when only a title was
+ * available, which is the honest state: W10 resolves titles to ids, and a title that matches
+ * nothing stays visible as an unresolved reference instead of silently disappearing.
+ */
+export const CREATE_DOCUMENT_LINKS = `CREATE TABLE IF NOT EXISTS document_links (
+  document_id        VARCHAR(64)  NOT NULL,
+  version_number     INT          NOT NULL,
+  link_id            VARCHAR(64)  NOT NULL,
+  target_document_id VARCHAR(64)  NULL,
+  target_title       VARCHAR(512) NULL,
+  relation           VARCHAR(24)  NOT NULL,
+  resolved           TINYINT      NOT NULL,
+  PRIMARY KEY (document_id, version_number, link_id),
+  INDEX idx_links_target (target_document_id),
+  INDEX idx_links_title (target_title)
+)`;
+
 export const MIGRATIONS = Object.freeze([
   ['v001_create_app_config', CREATE_APP_CONFIG],
   ['v002_create_spaces', CREATE_SPACES],
@@ -198,4 +243,6 @@ export const MIGRATIONS = Object.freeze([
   ['v010_create_subject_cache', CREATE_SUBJECT_CACHE],
   ['v011_create_jobs', CREATE_JOBS],
   ['v012_create_llm_usage', CREATE_LLM_USAGE],
+  ['v013_create_document_blocks', CREATE_DOCUMENT_BLOCKS],
+  ['v014_create_document_links', CREATE_DOCUMENT_LINKS],
 ]);
