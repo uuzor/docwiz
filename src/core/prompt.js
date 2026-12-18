@@ -51,8 +51,42 @@ list to look thorough is not.
 
 ${QUOTE_RULES}`;
 
-export const PROMPTS = Object.freeze({ v1: PROMPT_V1, v2: PROMPT_V2 });
-export const DEFAULT_PROMPT_VERSION = 'v2';
+
+/**
+ * v3. v2 ended with "return EVERY qualifying item", which is an instruction to over-report: the
+ * demo page came back with 12 findings on six sentences. v3 keeps v2's exclusion list and adds a
+ * budget, one item per sentence, and the rule that the quote must carry the commitment itself.
+ */
+export const PROMPT_V3 = `You review one document and report the items a reviewer would raise before work continues.
+
+${OUTPUT_SHAPE}
+
+Include an item only when the text:
+- records a decision that constrains later work;
+- states a requirement, obligation or rule ("must", "shall", "has to", "cannot");
+- names a risk, cost, deadline or dependency that could affect the team;
+- assigns an action that someone has to take, or that is overdue;
+- leaves a question open that the document does not answer.
+
+Do not include:
+- setup or how-to steps that carry no constraint ("create a directory", "commit the file");
+- navigation, marketing, restatements of the title, or definitions of common terms;
+- background, history or context that constrains nothing;
+- anything you would not bother telling a new teammate about.
+
+How many:
+- One item per sentence. If a sentence holds two candidates, return the one a reviewer would raise.
+- A page of six sentences rarely holds more than three items. Most documents yield zero to five.
+- Returning [] is correct when nothing constrains the work. Padding the list is not.
+
+${QUOTE_RULES}
+- Quote the commitment itself — the date, the amount, the decision, the obligation — not a fragment
+  that points at it.
+- confidence is your probability that a reviewer would act on this item, not your confidence that
+  the words exist.`;
+
+export const PROMPTS = Object.freeze({ v1: PROMPT_V1, v2: PROMPT_V2, v3: PROMPT_V3 });
+export const DEFAULT_PROMPT_VERSION = 'v3';
 
 export function buildAnalysisPrompt({ segments, title = null, version = DEFAULT_PROMPT_VERSION }) {
   const system = PROMPTS[version];

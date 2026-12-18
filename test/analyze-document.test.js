@@ -265,3 +265,60 @@ test('analyzing an older version does not move the document backwards', async ()
   );
 });
 
+
+test('calibration runs inside the use case, so noise never reaches the store', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The campaign budget is $120,000. Creative assets are due 12 January 2027. The launch is blocked on pricing.',
+  });
+  const llm = fakeLlm([
+    [
+      { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+      { quote: 'Creative assets are due 12 January 2027', category: 'deadline', priority: 'high', confidence: 0.9 },
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.2 },
+    ],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  const result = await run();
+
+  assert.equal(result.kept, 2, 'the low-confidence finding is not published');
+  assert.equal(result.suppressed.lowConfidence, 1);
+  assert.equal((await annotationRepository.listByDocument('8200002')).length, 2);
+});
+
+test('a finding the policy suppresses is retired for the right reason', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The launch is blocked on pricing. The budget is $120,000.',
+  });
+  const candidates = [
+    { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'critical', confidence: 0.9 },
+    { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+  ];
+  const llm = fakeLlm([candidates, candidates]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const budgetBefore = (await annotationRepository.listByDocument('8200002')).find(
+    (annotation) => annotation.category === 'financial',
+  );
+
+  // Same text, same candidates, but the cap now admits a single finding: the critical risk
+  // outranks the financial one, so the budget is retired even though its sentence is unchanged.
+  source.version = 4;
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z'), maxFindings: 1 });
+
+  assert.equal(result.kept, 1);
+  assert.equal(result.suppressed.overCap, 1);
+
+  const retired = await annotationRepository.findById(budgetBefore.id);
+  assert.equal(retired.status, 'superseded');
+  assert.equal(retired.supersededBy, null, 'it was dropped by policy, not replaced');
+  const events = await annotationRepository.listEvents(budgetBefore.id);
+  assert.equal(
+    events.at(-1).payload.reason,
+    'suppressed_by_calibration',
+    'the audit trail must not claim the text disappeared when policy dropped it',
+  );
+});

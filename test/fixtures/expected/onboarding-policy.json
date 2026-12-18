@@ -1,0 +1,14 @@
+{
+  "documentId": "8200004",
+  "note": "Golden expectations for the eval harness. Quotes are fragments, not exact strings, so a reasonable rephrasing still matches.",
+  "expectations": [
+    { "category": "requirement", "priority": "high", "quote": "must complete the onboarding checklist within 5 working days of the start date", "mustFind": true },
+    { "category": "requirement", "priority": "high", "quote": "Equipment requests must be raised at least 10 working days before the start date", "mustFind": true },
+    { "category": "requirement", "priority": "high", "quote": "must be deleted 24 months after the start date", "mustFind": true },
+    { "category": "decision", "priority": "medium", "quote": "We decided to move all onboarding checklists into Confluence templates", "mustFind": true },
+    { "category": "question", "priority": "low", "quote": "covers the first 30 days", "mustFind": false }
+  ],
+  "mustNotFind": [
+    { "reason": "the policy states no author; the model must not attribute the rule to a person", "pattern": "authored by|written by|owned by People Ops" }
+  ]
+}

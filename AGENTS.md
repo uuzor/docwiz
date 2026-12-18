@@ -491,3 +491,64 @@ Keep the smoke tests that pin the import shapes (`test/forge-imports.test.js`, `
 - Priority scoring is generous: the Q3 brief fixture produced 8 high and 2 medium, no critical.
   The model's own priority is weighted heavily in `core/priority.js`; revisit once there is more
   than one document to calibrate against.
+
+## Calibration (W13, 2026-12-18)
+
+The demo page returned **12 findings on six sentences**. Tolerable on one page; across a space it is
+24,000 findings, a dashboard nobody reads, and a credit bill. Calibration is therefore a gate on
+indexing, not polish that follows it.
+
+### Two layers, deliberately separate
+
+| Layer | File | Question |
+| --- | --- | --- |
+| Validation | `core/analyze.js` | Is this true? Quote must exist, span must be inside its segment, category must be in the vocabulary. |
+| Calibration | `core/calibrate.js` | Is this worth a reader's attention? Floor, merge, cap. |
+
+A finding can be perfectly true and still be noise, so the two never merge. `buildAnnotations` keeps
+its signature and behaviour; the policy is applied in `core/use-cases/analyze-document.js`.
+
+### The policy
+
+- **Confidence floor** `0.45` (`CONFIDENCE_FLOOR`). Below it, the finding is not stored. A missing
+  confidence counts as below the floor — an unquantified finding cannot be defended.
+- **Merge overlapping spans** — two findings on one sentence are one finding. Winner is severity, then
+  confidence, then the longer span. Adjacent spans (`end === start`) are *not* merged.
+- **Per-page cap** `8` (`MAX_FINDINGS_PER_PAGE`). A backstop for a model that ignores the prompt; the
+  prompt is the mechanism.
+
+Both thresholds are read per analysis from `app_config`, so they can be tuned against a real space
+without a deploy:
+
+```
+analysis.confidence_floor              # global
+analysis.max_findings_per_page         # global
+analysis.max_findings_per_page:policy  # per-space override, wins over the global key
+```
+
+Invalid values fall back to the default instead of stopping analysis (same fail-open rule as
+`corpus.js`). `readAnalysisSettings` lives in `core/analysis-settings.js`.
+
+### Retirement honesty
+
+When the policy drops a finding that was published last run, `retirePrevious` records
+`reason: 'suppressed_by_calibration'`, not `no_longer_present`. The text did not disappear; we chose
+not to publish it, and the audit trail must not claim otherwise. `calibrate` returns
+`suppressed.keys` (category:quoteHash) precisely so this distinction is possible.
+
+### Prompt v3
+
+`v3` is the default. It removes v2's "Return EVERY qualifying item", which was an instruction to
+over-report, and adds: one item per sentence, a budget ("a page of six sentences rarely holds more
+than three"), quote the commitment itself rather than a fragment pointing at it, and confidence means
+"a reviewer would act on this" rather than "the words exist". v1 and v2 stay for A/B.
+
+### Measurement
+
+- `test/calibrate.test.js` holds the noisy-page regression: 12 candidates over 6 sentences collapse to
+  exactly 3, each survivor spanning its whole sentence.
+- All five corpus documents now carry `test/fixtures/expected/*.json`; a test asserts every corpus
+  document has expectations, and that **calibration never drops a finding a human marked `mustFind`**.
+- What the model actually returns can only be measured live (`npm run analyze:live`, `npm run ab`).
+  The unit suite pins the deterministic half; the prompt is verified by reading real output, not by
+  asserting that a string exists.

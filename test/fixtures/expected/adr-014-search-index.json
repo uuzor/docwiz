@@ -1,0 +1,14 @@
+{
+  "documentId": "8200005",
+  "note": "Golden expectations for the eval harness. Quotes are fragments, not exact strings, so a reasonable rephrasing still matches.",
+  "expectations": [
+    { "category": "decision", "priority": "critical", "quote": "retire the bespoke index by 31 March 2027", "mustFind": true },
+    { "category": "risk", "priority": "high", "quote": "Vendor lock-in", "mustFind": true },
+    { "category": "requirement", "priority": "high", "quote": "query latency must stay under 200 ms at p95", "mustFind": true },
+    { "category": "action", "priority": "medium", "quote": "migrate 4.2 million documents", "mustFind": true },
+    { "category": "question", "priority": "low", "quote": "requires manual reconciliation every month", "mustFind": false }
+  ],
+  "mustNotFind": [
+    { "reason": "the ADR states no author; the model must not attribute the decision to a person", "pattern": "authored by|written by|decided by" }
+  ]
+}

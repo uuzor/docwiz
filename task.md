@@ -484,7 +484,7 @@ links through to the document or the finding it counts.
 
 ---
 
-### W13 — Calibration, before the crawl runs at scale
+### W13 — Calibration, before the crawl runs at scale — DONE (2026-12-18)
 
 **Goal.** Make the output defensible at space scale.
 
@@ -509,6 +509,11 @@ teaches users to ignore the whole feature.
 precision; the cap and floor are configurable per space.
 
 **Effort.** 0.5–1 day, iterative.
+
+**Landed.** `core/calibrate.js` (floor 0.45, overlap merge, cap 8), `core/analysis-settings.js`
+(config keys, per-space override), prompt v3, `suppressed` counts in the result and the log line, and
+retirement with `reason: 'suppressed_by_calibration'`. 164 unit + 24 integration tests green. The
+remaining work is tuning against real output, which needs the index and a live space.
 
 ---
 

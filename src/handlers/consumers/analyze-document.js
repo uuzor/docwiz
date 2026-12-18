@@ -3,6 +3,7 @@ import { analyzeDocument } from '../../core/use-cases/analyze-document.js';
 import { ConfluenceSource } from '../../infrastructure/confluence/confluence-source.js';
 import { ForgeLlm } from '../../infrastructure/llm/forge-llm.js';
 import { SqlAnnotationRepository } from '../../infrastructure/storage/sql/repositories/annotation-repository.js';
+import { SqlConfigRepository } from '../../infrastructure/storage/sql/repositories/config-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
 import { SqlJobRepository } from '../../infrastructure/storage/sql/repositories/job-repository.js';
 import { migrate } from '../../infrastructure/storage/sql/migrate.js';
@@ -35,6 +36,7 @@ export async function handler(event) {
       source: new ConfluenceSource(),
       documentRepository: new SqlDocumentRepository(),
       annotationRepository: new SqlAnnotationRepository(),
+      configRepository: new SqlConfigRepository(),
       llm: new ForgeLlm(),
       now: requestedAt,
     });
@@ -42,8 +44,9 @@ export async function handler(event) {
     if (jobId) await jobs.finish(jobId, 'succeeded', requestedAt, null);
 
     // Kept small: log lines are capped per invocation and the result is already in SQL.
+    const { overlapping, lowConfidence, overCap } = result.suppressed;
     console.log(
-      `analyzed ${result.documentId} v${result.version}: ${result.kept} kept, ${result.superseded} superseded, ${result.retired} retired`,
+      `analyzed ${result.documentId} v${result.version}: ${result.kept} kept, ${result.superseded} superseded, ${result.retired} retired, suppressed ${overlapping} merged/${lowConfidence} low/${overCap} capped`,
     );
 
     return result;

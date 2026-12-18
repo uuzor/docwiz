@@ -6,7 +6,7 @@ import { buildAnnotations } from '../src/core/analyze.js';
 import { parseCandidates } from '../src/core/extract.js';
 import { annotationId } from '../src/core/ids.js';
 import { scorePriority } from '../src/core/priority.js';
-import { buildAnalysisPrompt, PROMPT_V1, PROMPT_V2 } from '../src/core/prompt.js';
+import { buildAnalysisPrompt, DEFAULT_PROMPT_VERSION, PROMPT_V1, PROMPT_V2, PROMPT_V3 } from '../src/core/prompt.js';
 import { hashQuote } from '../src/core/quote.js';
 import { locateQuote, segmentText } from '../src/core/spans.js';
 import { MAX_QUOTE_EXCERPT } from '../src/core/taxonomy.js';
@@ -134,6 +134,21 @@ test('the current prompt asks for completeness and names what does not qualify',
 
   assert.throws(() => buildAnalysisPrompt({ segments: [], version: 'v9' }), /unknown prompt version/);
   assert.equal(buildAnalysisPrompt({ segments: [], version: 'v1' })[0].content, PROMPT_V1);
+});
+
+test('the default prompt asks for precision and budgets the answer', () => {
+  assert.equal(DEFAULT_PROMPT_VERSION, 'v3');
+
+  assert.match(PROMPT_V3, /One item per sentence/);
+  assert.match(PROMPT_V3, /zero to five/);
+  assert.match(PROMPT_V3, /Quote the commitment itself/);
+  assert.match(PROMPT_V3, /Padding the list is not/);
+  assert.equal(
+    PROMPT_V3.includes('EVERY qualifying item'),
+    false,
+    'v3 removes the instruction to over-report that v2 carried',
+  );
+  assert.equal(PROMPT_V3.includes('create a directory'), true, 'the exclusion list survives');
 });
 
 test('real quotes become annotations whose spans select the quoted text', () => {

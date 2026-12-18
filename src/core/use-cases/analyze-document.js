@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import { buildAnnotations, MIN_CONFIDENCE } from '../analyze.js';
+import { calibrate } from '../calibrate.js';
+import { readAnalysisSettings } from '../analysis-settings.js';
 import { parseCandidates } from '../extract.js';
 import { assertInstant } from '../instant.js';
 import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../prompt.js';
@@ -23,6 +25,7 @@ export const MACHINE_STATUSES = Object.freeze(['inferred', 'needs_verification']
  * @returns {Promise<{
  *   documentId: string, version: number, kept: number, inserted: number, updated: number,
  *   superseded: number, retired: number, dropped: Array<{reason: string}>,
+ *   suppressed: { lowConfidence: number, overlapping: number, overCap: number, keys: string[] },
  *   usage: { tokensIn: number, tokensOut: number }, model: string|null,
  * }>}
  */
@@ -37,6 +40,9 @@ export async function analyzeDocument({
   promptVersion = DEFAULT_PROMPT_VERSION,
   maxCompletionTokens = 8000,
   minConfidence = MIN_CONFIDENCE,
+  configRepository = null,
+  confidenceFloor = null,
+  maxFindings = null,
 }) {
   if (!documentId) throw new TypeError('analyzeDocument needs a documentId');
   assertInstant(now, 'analyzeDocument now');
@@ -72,6 +78,15 @@ export async function analyzeDocument({
     minConfidence,
   });
 
+  // Validation keeps what is true; calibration keeps what is worth a reader's attention. The
+  // thresholds are read per space so they can be tuned against real output without a deploy.
+  const settings = await readAnalysisSettings({ configRepository, spaceKey: snapshot.ref.spaceKey });
+  const { kept: publishable, suppressed } = calibrate({
+    annotations,
+    confidenceFloor: confidenceFloor ?? settings.confidenceFloor,
+    maxFindings: maxFindings ?? settings.maxFindings,
+  });
+
   // Analyzing an older version must not move the document backwards. Page events are delivered
   // out of order and retried, so a late run for v3 can land after v5; both versions are what the
   // crawl and the UI use to decide what is stale and which findings belong on the page.
@@ -97,7 +112,7 @@ export async function analyzeDocument({
 
   let inserted = 0;
   let updated = 0;
-  for (const annotation of annotations) {
+  for (const annotation of publishable) {
     const outcome = await annotationRepository.upsertAnalysis(annotation);
     if (outcome === 'inserted') inserted += 1;
     else updated += 1;
@@ -106,7 +121,8 @@ export async function analyzeDocument({
   const { superseded, retired } = await retirePrevious({
     documentId,
     versionNumber,
-    annotations,
+    annotations: publishable,
+    suppressedKeys: suppressed.keys,
     annotationRepository,
     at: now,
   });
@@ -114,12 +130,13 @@ export async function analyzeDocument({
   return {
     documentId,
     version: versionNumber,
-    kept: annotations.length,
+    kept: publishable.length,
     inserted,
     updated,
     superseded,
     retired,
     dropped: [...parsed.dropped, ...dropped],
+    suppressed,
     usage: response.usage ?? { tokensIn: 0, tokensOut: 0 },
     model: response.model ?? null,
   };
@@ -130,10 +147,13 @@ export async function analyzeDocument({
  * version is superseded by its replacement; one that vanished is retired with no successor. Both
  * are skipped when a human has already ruled on it, because that verdict outranks the model.
  */
-async function retirePrevious({ documentId, versionNumber, annotations, annotationRepository, at }) {
+async function retirePrevious({ documentId, versionNumber, annotations, suppressedKeys = [], annotationRepository, at }) {
   const replacements = new Map(
     annotations.map((annotation) => [`${annotation.category}:${annotation.quoteHash}`, annotation.id]),
   );
+  // A finding the policy chose not to publish is still in the text. Retiring it as "no longer
+  // present" would be a false statement in the audit trail.
+  const suppressed = new Set(suppressedKeys);
 
   const previous = await annotationRepository.listByDocument(documentId);
   let superseded = 0;
@@ -149,8 +169,11 @@ async function retirePrevious({ documentId, versionNumber, annotations, annotati
       if (await annotationRepository.supersede(annotation.id, replacementId, { at, reason: 'reanalyzed' })) {
         superseded += 1;
       }
-    } else if (await annotationRepository.retire(annotation.id, { at, reason: 'no_longer_present' })) {
-      retired += 1;
+    } else {
+      const reason = suppressed.has(`${annotation.category}:${annotation.quoteHash}`)
+        ? 'suppressed_by_calibration'
+        : 'no_longer_present';
+      if (await annotationRepository.retire(annotation.id, { at, reason })) retired += 1;
     }
   }
 

@@ -18,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 
 import { buildAnnotations } from '../src/core/analyze.js';
 import { parseCandidates } from '../src/core/extract.js';
-import { buildAnalysisPrompt } from '../src/core/prompt.js';
+import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../src/core/prompt.js';
 import { segmentText } from '../src/core/spans.js';
 import { HttpLlm } from '../src/infrastructure/llm/http-llm.js';
 
@@ -30,7 +30,7 @@ const file = process.argv[2] ?? 'test/fixtures/external/adr-readme.md';
 const segmentBudget = Number(process.env.DOCWIZ_SEGMENTS ?? 8);
 const maxTokens = Number(process.env.DOCWIZ_MAX_TOKENS ?? 20000);
 const batchSize = Number(process.env.DOCWIZ_BATCH ?? 0);
-const promptVersion = process.env.DOCWIZ_PROMPT ?? 'v2';
+const promptVersion = process.env.DOCWIZ_PROMPT ?? DEFAULT_PROMPT_VERSION;
 const outPath = process.env.DOCWIZ_OUT ?? null;
 
 const text = await readFile(file, 'utf8');
