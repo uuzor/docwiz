@@ -1,0 +1,78 @@
+modules:
+  llm:
+    - key: docwiz-llm
+      model:
+        - claude
+  sql:
+    - key: docwiz-db
+      engine: mysql
+  trigger:
+    - key: page-events
+      function: page-events-handler
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+      filter:
+        appIsLicensed: true
+        # ignoreSelf is Jira-only for product events, so self-generated events are dropped in
+        # page-event.js instead (the payload carries `selfGenerated`).
+        # Drafts and archived pages never reach the function, so they never cost a model call.
+        expression: event.content.status == 'current'
+        # If the expression itself fails, still invoke and log: a filter bug must not lose events.
+        onError: RECEIVE_AND_LOG
+  consumer:
+    - key: schema-migration-consumer
+      queue: schema
+      function: schema-migration
+    - key: analyze-document-consumer
+      queue: analysis
+      function: analyze-document
+  macro:
+    - key: confluence-macro
+      resource: main-ui-kit/entry
+      render: native
+      resolver:
+        function: resolver
+      title: Macro
+  confluence:globalSettings:
+    - key: confluence-global-settings
+      resource: main-ui-kit/entry-2
+      render: native
+      resolver:
+        function: resolver-2
+      title: Global settings
+  function:
+    - key: resolver
+      handler: confluence-macro.handler
+    - key: resolver-2
+      handler: confluence-global-settings.handler
+    - key: schema-migration
+      handler: handlers/consumers/schema-migration.handler
+      timeoutSeconds: 900
+    - key: analyze-document
+      handler: handlers/consumers/analyze-document.handler
+      timeoutSeconds: 900
+    - key: page-events-handler
+      handler: handlers/triggers/page-events.handler
+permissions:
+  scopes:
+    # ConfluenceSource reads /wiki/api/v2/pages/{id} and /wiki/api/v2/spaces/{id}. API v2 only
+    # accepts granular scopes: the classic read:confluence-content.all answers 401 "scope does not
+    # match", and mixing classic and granular scopes is rejected by the linter.
+    - read:page:confluence
+    - read:space:confluence
+    - read:confluence-user
+    # Required by every Confluence page event (docs: events-reference/confluence).
+    - read:confluence-content.summary
+resources:
+  - key: main-ui-kit
+    path: src/frontend/main-ui-kit
+    entry:
+      entry: confluence-macro.jsx
+      entry-2: confluence-global-settings.jsx
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/9c6719ee-23dd-458f-bed2-d9f2334b5963

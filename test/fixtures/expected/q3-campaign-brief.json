@@ -1,0 +1,12 @@
+{
+  "documentId": "8200002",
+  "expectations": [
+    { "category": "financial", "priority": "high", "quote": "$120,000", "mustFind": true },
+    { "category": "deadline", "priority": "high", "quote": "1 March 2027", "mustFind": true },
+    { "category": "action", "priority": "medium", "quote": "pricing page owner", "mustFind": true },
+    { "category": "risk", "priority": "high", "quote": "launch date is at risk", "mustFind": true }
+  ],
+  "mustNotFind": [
+    { "reason": "budget owner is not stated in the page", "pattern": "owned by the CFO|finance director" }
+  ]
+}

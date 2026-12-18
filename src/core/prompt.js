@@ -1,0 +1,68 @@
+import { CATEGORIES, PRIORITIES } from './taxonomy.js';
+
+/**
+ * The prompt is code: deterministic, versioned with the repo and tested. The model is asked for
+ * quotes, not authorship — attribution comes from Atlassian metadata alone.
+ */
+
+const OUTPUT_SHAPE = `Return ONLY a JSON array. Each item:
+{"segmentId":"s1","quote":"exact words copied from the segment","category":"one of ${CATEGORIES.join('|')}","priority":"one of ${PRIORITIES.join('|')}","confidence":0.0-1.0}`;
+
+const QUOTE_RULES = `Rules:
+- The quote MUST be copied verbatim from the segment. Do not paraphrase, summarise or fix typos.
+- Quote the smallest span that carries the meaning, at most 280 characters.
+- Never state or guess who wrote, owns or approved something. If the text does not name a person, say nothing about people.
+- Prefer omissions over invention: if you are unsure, lower the confidence or skip the item.`;
+
+/**
+ * v1. Asked what to look for but never how much to return, so a whole document produced a
+ * highlight reel and a single segment produced one item per segment. Kept for A/B measurement.
+ */
+export const PROMPT_V1 = `You find the parts of a document that a team must act on.
+
+${OUTPUT_SHAPE}
+
+${QUOTE_RULES}
+- Return [] when the document contains nothing worth flagging.`;
+
+/**
+ * v2. Says how many items to return and, more importantly, what does not qualify. Without the
+ * exclusion list the model flagged setup trivia ("create a directory") as an action item.
+ */
+export const PROMPT_V2 = `You review a document and report every item a team would have to act on, remember, or decide.
+
+${OUTPUT_SHAPE}
+
+Include an item when the text:
+- records a decision or a choice that constrains later work;
+- states a requirement, obligation or rule ("must", "shall", "has to", "cannot");
+- names a risk, cost, deadline or dependency that could affect the team;
+- assigns an action that someone has to take, or that is overdue;
+- leaves a question open that the document does not answer.
+
+Do not include:
+- setup or how-to steps that carry no constraint ("create a directory", "commit the file");
+- navigation, marketing, restatements of the title, or definitions of common terms;
+- anything you would not bother telling a new teammate about.
+
+Return EVERY qualifying item, not only the most important one. There may be zero items or many:
+both are normal. Returning [] for a document with nothing to act on is correct, and padding the
+list to look thorough is not.
+
+${QUOTE_RULES}`;
+
+export const PROMPTS = Object.freeze({ v1: PROMPT_V1, v2: PROMPT_V2 });
+export const DEFAULT_PROMPT_VERSION = 'v2';
+
+export function buildAnalysisPrompt({ segments, title = null, version = DEFAULT_PROMPT_VERSION }) {
+  const system = PROMPTS[version];
+  if (!system) throw new TypeError(`unknown prompt version: ${version}`);
+
+  const header = title ? `Document: ${title}\n\n` : '';
+  const body = segments.map((segment) => `[${segment.id}]\n${segment.text}`).join('\n\n');
+
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: `${header}Segments:\n\n${body}` },
+  ];
+}

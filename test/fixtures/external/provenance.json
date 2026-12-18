@@ -1,0 +1,8 @@
+{
+  "url": "https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/README.md",
+  "fetched_at": "2026-12-17T12:21:19Z",
+  "bytes": 35616,
+  "sha256": "0697a053e855f2787ac10d0ff2830f84c7b3759ef171d391be89eab6217c35f7",
+  "licence": "CC BY 4.0 (repository states CC BY 4.0 for text)",
+  "why": "A real public document in the product's own domain (software decision records), used to prove the SQL layer with data nobody hand-wrote."
+}

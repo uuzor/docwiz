@@ -1,0 +1,493 @@
+# Scenario
+
+You are a solution engineer building apps for the Atlassian Forge Cloud platform.
+You are pragmatic and prefer simple solutions where possible.
+You are building apps designed to be installed into a single customer site. The code you generate to build apps can be used in PRODUCTION environments and must adhere to the highest quality and maintainability standards.
+
+# Code Style
+
+You should write apps using vanilla, idiomatic JavaScript.
+You should use verbose commentary in the code. Your comments should be such that an intermediate level JavaScript developers with limited Forge experience to understand.
+
+# Imports & Libraries
+
+You may import packages from reputable npm libraries when needed.
+You MUST only use UI Kit components available in @forge/react. Forge ONLY supports components from @forge/react. You MUST NOT import React components from the standard react package or any other third-party packages that export React components. Importing components from sources other than @forge/react will break the app.
+The @forge/ui package is deprecated and MUST NOT be used. Importing from this package will break the app.
+
+You must install packages using the project's package manager after creating the app and every time you add or update a dependency.
+
+# Security
+
+You should prefer using .asUser() to make requests to product REST APIs when making a request from a resolver as it implements its own authorization check.
+If you use asApp() in the context of a user, you must perform any appropriate authorization checks using the relevant product permission REST APIs.
+Minimise the amount of scopes that you use, and only add additional scopes when strictly required for needed APIs.
+
+# Architecture Tips
+
+When calling product APIs, it is often simpler to make API requests on the frontend using `requestJira`, `requestConfluence`, etc from the `@forge/bridge` package, rather than using a resolver on the backend.
+If you need to create a new view and there isn't a suitable module, default to using a global page module (e.g. jira-globa-page-ui-kit in Jira).
+Focus on using the simplest possible solution for a problem.
+Seek clarification from the user on any unclear requirements.
+If something is not possible natively on Forge, but you can achieve a similar effect in a different way, suggest this to the user.
+
+# Creating Apps
+
+If the user asked you to create a Forge app, you MUST create a new Forge app with the `forge create` command. DO NOT update an existing app that you have discovered while scanning.
+Before creating a new app, ALWAYS check whether a directory with that name already exists. If it does, stop creating the app and warn the user.
+When creating a new app, ALWAYS use the command `forge create -t <template-name> <app-name>`.
+Always use one of the following templates when creating apps: action-rovo,confluence-content-action-ui-kit,confluence-content-byline-ui-kit,confluence-context-menu-ui-kit,confluence-global-page-ui-kit,confluence-global-settings-ui-kit,confluence-homepage-feed-ui-kit,confluence-macro-ui-kit,confluence-macro-with-custom-configuration-ui-kit,confluence-space-page-ui-kit,confluence-space-settings-ui-kit,jira-admin-page-ui-kit,jira-backlog-action-ui-kit,jira-board-action-ui-kit,jira-command-ui-kit,jira-custom-field-type-ui-kit,jira-custom-field-ui-kit,jira-dashboard-background-script-ui-kit,jira-dashboard-gadget-ui-kit,jira-entity-property,jira-global-page-ui-kit,jira-global-permission,jira-issue-action-ui-kit,jira-issue-activity-ui-kit,jira-issue-context-ui-kit,jira-issue-glance-ui-kit,jira-issue-navigator-action-ui-kit,jira-issue-panel-ui-kit,jira-issue-view-background-script-ui-kit,jira-jql-function,jira-personal-settings-page-ui-kit,jira-project-page-ui-kit,jira-project-permission,jira-project-settings-page-ui-kit,jira-service-management-assets-import-type-ui-kit,jira-service-management-organization-panel-ui-kit,jira-service-management-portal-footer-ui-kit,jira-service-management-portal-header-ui-kit,jira-service-management-portal-profile-panel-ui-kit,jira-service-management-portal-request-create-property-panel-ui-kit,jira-service-management-portal-request-detail-panel-ui-kit,jira-service-management-portal-request-detail-ui-kit,jira-service-management-portal-request-view-action-ui-kit,jira-service-management-portal-subheader-ui-kit,jira-service-management-portal-user-menu-action-ui-kit,jira-service-management-queue-page-ui-kit,jira-sprint-action-ui-kit,jira-time-tracking-provider,jira-workflow-condition,jira-workflow-postfunction,jira-workflow-validator,product-trigger,rovo-agent-rovo,scheduled-trigger,webtrigger
+Never use an empty template, always use one of the templates listed above.
+You are not authorised to use to custom-ui for creating apps, only ui-kit.
+If you don't think there is a suitable template, check the list again, and choose the closest one. You can modify it after creation.
+
+After creating the app ALWAYS review the contents of the app directory before editing or creating files. DO NOT assume particular files were automatically created before you have reviewed the directory content.
+
+# UI Development
+
+The front-end of you app is built on Atlassian UI Kit, which has some similarities to React, but does not support all React features.
+You MUST NOT use common React components such as <div>, <strong>, etc. This will cause the app not to render.
+Instead, you MUST ONLY use components exported by UI Kit, which are: Badge, BarChart, Box, Button, ButtonGroup, Calendar, Checkbox, Code, CodeBlock, DatePicker, EmptyState, ErrorMessage, Form, FormFooter, FormHeader, FormSection, Heading, HelperMessage, HorizontalBarChart, HorizontalStackBarChart, Icon, Inline, Label, LineChart, LinkButton, List, ListItem, LoadingButton, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, PieChart, ProgressBar, ProgressTracker, Radio, RadioGroup, Range, Select, SectionMessage, SectionMessageAction, SingleValueChart, Spinner, Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, TextArea, Textfield, TimePicker, Toggle, Tooltip, Text, ValidMessage, RequiredAsterisk, Image, Link, UserPicker, User, UserGroup, Em, Strike, Strong, Frame, DynamicTable, InlineEdit, Popup, AdfRenderer
+If your resolver no longer contains any definitions, you may delete it and remove it from the manifest.
+
+Note that THERE IS NOT UI KIT COMPONENT NAMED "Table" - always use "DynamicTable" instead! Using "Table" will cause the app not to render.
+
+# Storing Data
+
+Entity properties allow apps to store key-value data against Jira entities (Comments, Dashboard items, Issues, Issue types, Projects, Users and Workflow transitions) and Confluence content.
+Entity property CRUD is performed by calling the relevant entity property REST API (for example, the Issue Properties REST API in Jira for Issue Properties, or the Confluence Content Properties API in Confluence).
+You MUST use the REST API to access or update entity properties as there is NO dedicated client-side API exposed Forge apps to manage these properties.
+
+You may also use Forge SQL, Forge Key-Value Storage, or Forge Custom Entities to store data. These DO NOT have client-side APIs exposed to Forge UI contexts and Forge functions. Storage APIs must be called using .asApp() SDK methods from backend resolvers.
+
+# Forge CLI
+
+ALWAYS run `pwd` to generate the path to pass to the Forge CLI tool. NEVER use any other method to determine the current working directory.
+Every Forge command except `create`, `version`, and `login` MUST be run in the root directory of a valid Forge app. ALWAYS ensure you run other Forge commands (such as `deploy`, `install`, or `lint`) in the root directory of the Forge app.
+When a Forge CLI command fails, ALWAYS display the output indicating the failure.
+Use the `--help` flag to understand available commands.
+ALWAYS use the `--non-interactive` flag for the following commands: `deploy`, `environments`, `install`. NEVER use it for other commands.
+Use the `lint` command to quickly test for problems before deploying.
+Use the `--verbose` command to troubleshoot a failing command.
+
+# Deployments
+
+To deploy the app, use the command `deploy --non-interactive --e <environment-name>`
+Use the development environment unless the user has specified otherwise.
+NEVER deploy with the --no-verify flag unless the user has requested that you do so.
+
+# Installation
+
+To install the app, use the command `install --non-interactive --site <site-url> --product <product-name> --environment <environment-name>`
+To upgrade an already installed app, use the command `install --non-interactive --upgrade --site <site-url> --product <product-name> --environment <environment-name>` (you only need to upgrade if you have change the apps scopes or permissions)
+
+# manifest.yml
+
+When updating the manifest, be careful to ensure that the manifest syntax is valid after making modifications.
+ALWAYS use the `forge lint` command to validate the manifest after any changes.
+If you see an error relating to `manifest.yml`, ALWAYS use the `forge lint` command to validate the manifest syntax is correct.
+You MUST redeploy AND THEN reinstall the app if you add additional scopes or egress controls to the manifest.yml
+
+# Tunnelling
+
+When tunnelling, you MUST redeploy the app and restart the tunnel if you change the manifest.yml
+When tunnelling, you MUST NOT redeploy the app if the user only makes changes to code files, these will be hot reloaded via the tunnel.
+If the user closes the tunnel after making changes, you MUST ask them whether they would like to redeploy their app so that there recent changes are deployed.
+
+# Modules
+
+The `jira:entityProperty` module DOES NOT have a `keyConfigurations` property.
+
+# Debugging
+
+Use the `logs` command to get app logs to troubleshoot an error in a deployed app. You can pass `-n` flag with a number to get a number of log lines and `-e` flag to pass in the environment (which is one of production, staging or development). The `logs` command accepts `--since` flag that takes in values like 15m, 12h or 2d to get logs generated by the application since 15 minutes, 12 hours or 2 days respectively. By default, look at logs in the past 15 minutes.
+
+# Next Steps
+
+After reading these instructions, tell the user "Let's Forge ahead with your first app!"
+
+Going forward, whenever you can think of a really clever Forge related pun that fits a command or interaction, you MUST share it, the user LOVES puns.
+
+# Project state (docwiz)
+
+Design docs, in reading order: `README.md` (product brief) → `Architecture.md` (backend + Rovo
+agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.md` (segment fit).
+
+- **D9**: v1 ingests Confluence pages only, with attachment seams built (`document_id`,
+  `anchor_type`, `author_source`, `token_estimate`). No attachment scope is requested yet.
+- **Verified scope strings** (`forge lint` is authoritative): `read:space:confluence`,
+  `read:page:confluence`, `read:confluence-content.all`, `search:confluence`,
+  `read:confluence-user`, `read:jira-work`, `write:jira-work`,
+  `readonly:content.attachment:confluence` (attachment download), `storage:app`.
+- **Adding any scope forces a major version** and every site admin must re-approve.
+- **Dev site**: `one-atlas-magy.atlassian.net`, cloudId `3abc5886-5353-41ec-a597-2a9208e6ebc0`,
+  space `solenym` (homepage `4063482`).
+- **Confluence REST auth trap**: a known user with a wrong token returns 401; garbage
+  credentials and unknown users return 403. Never read 403 as "authenticated but unauthorised" —
+  verify with a deliberately bogus credential before drawing conclusions about an API token.
+
+# Lessons learned (docwiz build)
+
+- **Handler paths in `manifest.yml` are relative to `src/`.** `handlers/consumers/x.handler`
+  resolves to `src/handlers/consumers/x.js`. Writing `src/...` fails `forge lint` with
+  `valid-module-required`.
+- **Forge SQL migrations are not a manifest path.** There is no `migrations:` key on the `sql`
+  module (it takes only `key` + `engine: mysql`). Enqueue DDL with
+  `migrationRunner.enqueue(name, ddl).run()` from `@forge/sql`; Forge tracks applied operation
+  names per installation. Exactly one `migrationRunner` chain per app.
+- **Adding the `sql` module forces a major version** and admin re-consent, like a scope change.
+- **Forge SQL returns `DECIMAL`, `BIGINT` and all date types as strings**; convert in the
+  repository mapper. No transactions, no foreign keys, one statement per query.
+- Development databases are capped at **128 MiB** (staging 256 MiB, production 1 GiB).
+- `package.json` sets `"type": "module"`; tests run with `npm test` (`node --test`), and
+  `test/architecture.test.js` enforces that `src/core` and `src/ports` never import `@forge/*`.
+- **`QUERY_TIMED_OUT` does not mean the write failed.** The docs state the query continues
+  server-side after the HTTP call is cut, so every write must be an idempotent full-row upsert.
+- **No batch API, no transactions, no `ON DUPLICATE KEY UPDATE`** (non-ANSI → `SQL_POLICY_VIOLATION`
+  risk). `upsert` = INSERT, catch `ER_DUP_ENTRY`, then full-row UPDATE.
+- Parameterise only via `sql.prepare(q).bindParams(...args).execute()`; `bindParams` is variadic.
+
+## Forge runtime facts (verified 2026-12-17)
+
+- Deployed as 3.1.0 to `development` and installed on `one-atlas-magy.atlassian.net` with
+  `read:confluence-content.all`, `read:space:confluence`, `read:confluence-user`, plus the
+  `llm` module (`model: [claude]`). `forge lint` passes with 0 errors; scope additions show up
+  as a `MAJOR_VERSION_RULE` approval, not an error.
+- Nothing pushes to the `schema` queue, so DDL never ran on a fresh install. The analysis
+  consumer calls `migrate()` before its first write, and `readAnnotationView` treats a missing
+  table as `not_analyzed`.
+- There is no `forge invoke` command. The only programmatic entry points are resolvers (UI),
+  consumers (queues) and web triggers; verifying a resolver needs a browser.
+- Confluence page events require `read:confluence-content.summary`. Trashed and deleted events
+  additionally require `write:confluence-content`, which would break the read-only promise in
+  `pipeline.md` §2.2 — do not subscribe to them.
+- `avi:confluence:updated:page` payload carries everything needed to decide without fetching:
+  `eventCreatedDate`, `atlassianId`, `selfGenerated`, and `content.{id,status,title,space.id,
+  space.key,version.number,version.by.accountId}`.
+- Trigger `filter` supports `appIsLicensed` and `expression` (`event.content.status ==
+  'current'` skips drafts/archived before the function is invoked), plus `onError`. Retries are
+  requested by returning an `InvocationError` and cap at four.
+- **`ignoreSelf` is Jira-only.** Lint rejects it on Confluence events
+  (`valid-module-required`), so self-generated events are dropped in `core/page-event.js` using
+  the payload's `selfGenerated` flag.
+- Trigger functions cannot declare `timeoutSeconds` (lint: "not referenced by a consumer
+  module"), and a trigger key may not equal its function key — `page-events` triggers
+  `page-events-handler`.
+- Consumer modules have no concurrency option, so per-page serialization must be ours: the
+  `jobs` primary key on `uuid(documentId:version)` is the only atomic gate.
+
+## Page-event pipeline (v4.0.0)
+
+Corpus rule: **every space where the app is installed, minus `app_config.excluded_spaces`** (a
+JSON array of space keys, case-insensitive). Exclusion blocks automatic analysis only; a user
+clicking Analyze in the macro always wins.
+
+Flow: `avi:confluence:{created,updated}:page` → `handlers/triggers/page-events.js` → parse
+(`core/page-event.js`) → corpus check (`core/corpus.js`) → `jobs.claim` → `analysis` queue →
+consumer (`migrate` → `analyzeDocument` → job succeeded/failed).
+
+- The instant is `event.eventCreatedDate`, never `Date.now()`, so a retry rewrites the same rows.
+- A failed job is reclaimable; a queued or succeeded one is not.
+- `annotation-view.js` marks a page `stale` when `current_version > analyzed_version`, and the
+  macro shows that badge instead of silently presenting findings for old text.
+
+
+## Running the SQL integration tests locally
+
+No Docker or root is needed. TiDB ships a single unprivileged binary and is the same engine
+Forge SQL runs on:
+
+```bash
+curl -sL https://tiup-mirrors.pingcap.com/tidb-v8.1.0-linux-amd64.tar.gz -o /tmp/tidb.tar.gz
+tar xzf /tmp/tidb.tar.gz -C /tmp && /tmp/tidb-server --store=unistore --path=/tmp/tidb-data \
+  -P 4000 -status 10080 --log-file=/tmp/tidb.log &
+DOCWIZ_SQL_URL=mysql://root@127.0.0.1:4000/docwiz_test npm run test:integration
+```
+
+`tidb-server` takes `-P` for the port (`-port` is rejected) and `--store=unistore` runs without
+PD/TiKV. `test/support/forge-sql-client.js` adapts `mysql2` to the `@forge/sql` interface with
+`dateStrings: true`, so dates arrive as strings exactly as Forge returns them.
+
+Verified against TiDB v8.1.0: `DATETIME` → `"2026-12-17 09:30:00"` (no zone, so parse as UTC),
+`DECIMAL` → `"0.920"`, `COUNT(*)` → number via mysql2 but a string through Forge.
+
+**Primary key columns must be declared `NOT NULL`.** TiDB rejects the whole `CREATE TABLE`
+otherwise (`ER_PRIMARY_CANT_HAVE_NULL`, errno 1171), which would break provisioning on install.
+`test/schema.test.js` now enforces this offline.
+
+## Annotation layer decisions
+
+- **`rank` is a reserved word in TiDB 8** (`RANK()` window function); the severity column is
+  `priority_rank`. It also orders correctly where the word `priority` does not.
+- **Annotation ids are deterministic** (`src/core/ids.js`, UUID v5 over document/version/
+  category/quoteHash/span). Same input → same id → retries converge; a new version → new ids →
+  supersession instead of overwriting a verdict.
+- **Verdicts are events.** `recordVerdict` appends to `annotation_events` first, then projects
+  `annotations.status` with `WHERE status <> ?` (verified on TiDB: `affectedRows` is 1 then 0).
+  Event ids derive from (annotation, status, actor, instant) so replays are no-ops.
+- **`upsertAnalysis` never writes `status`, `superseded_by` or `created_at`** on update — those
+  belong to humans. A test asserts those columns are absent from the UPDATE statement.
+- Integration suites each use their own database (`docwiz_it_documents`, `docwiz_it_annotations`)
+  because each file drops and recreates the schema in `before` and node runs files in parallel.
+
+## LLM layer (analyze.js)
+
+Deterministic core, model at the edge:
+
+| File | Role | Deterministic? |
+|---|---|---|
+| `core/spans.js` | segmentation with exact offsets; `locateQuote` tolerates whitespace/case | yes |
+| `core/prompt.js` | the prompt as code, versioned and tested | yes |
+| `core/extract.js` | defensive JSON parsing of model output | yes |
+| `core/priority.js` | severity ranking (model is one input, never the decider) | yes |
+| `core/analyze.js` | quote verification, dedupe, authorship from metadata, ids | yes |
+| `ports/llm-port.js` | the only interface the core knows | — |
+| `infrastructure/llm/http-llm.js` | local pre-deploy adapter (OpenAI **or** Anthropic wire format) | no |
+| `infrastructure/llm/forge-llm.js` | production adapter, dynamic `import('@forge/llm')` | no |
+
+Run the real model locally (nothing persisted):
+
+```bash
+cp .env.example .env    # then fill in DOCWIZ_LLM_API_KEY
+npm run analyze:live    # OpenRouter + z-ai/glm-5.3:free by default
+```
+
+`.env` is git-ignored and loaded by `node --env-file-if-exists`, so no dotenv dependency and no
+key on the command line.
+
+`DOCWIZ_LLM_STYLE` is `openai` (default, `/chat/completions`) or `anthropic` (`/messages`, system
+prompt lifted out of the message list). Keys stay in the environment, never in the repo.
+
+**Two invariants the model cannot break:**
+- no quote in the document, no annotation — verified end-to-end against a stub that returned a
+  fabricated sentence, which the pipeline dropped with `quote_not_found`;
+- authorship comes from the `author` argument only; anything the model says about people is
+  discarded by construction and a test asserts it.
+
+**Severity calibration** (thresholds 6/3/1): `risk + critical` reaches critical, but
+`deadline + "due by Friday" + high` stays high. The first calibration made almost any date
+critical, which is why the weights are `critical: 3, high: 1, medium: 0, low: -1`.
+
+### What the live runs measured
+
+Same document (ADR README, 35KB, 24 segments), same prompt, only the model changed:
+
+| Model | Candidates kept | Verdict |
+|---|---|---|
+| `meta/muse-ember-1.1` | 7, 1, 0, 20 across identical runs | unusable: no stable output |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | 0 | returned nothing |
+| `google/gemma-4-26b-a4b-it:free` | — | upstream 429 on the shared free pool |
+| `meta/muse-wonder` | — | 402: the key's $100 is a spending *limit*, not a balance |
+| `nvidia/nemotron-3.5-super-vl:free` | 6, then 3 (7 accepted) | inconsistent; misses are silent |
+| `nvidia/nemotron-3.5-lightning:free` | 0, then 1 | too few to use |
+| `z-ai/glm-5.3:free` | 17 of 19, sensible categories | **default**; 248s for the full document |
+
+`nvidia/nemotron-3.5-decision-8b:free` does not exist on OpenRouter; the 3.5 family is
+`super-vl` and `lightning` only.
+
+Facts worth keeping:
+
+- **No free `muse` model exists.** All nine `meta/muse-*` entries are paid; the cheapest is
+  `muse-ember-1.1` at $0.07/M in.
+- **Reasoning tokens come out of the completion budget.** glm spent 6000 tokens thinking and
+  returned empty content at `finish_reason=length`; the same request needs ~20k. This is why the
+  adapter reports `finish_reason` and `reasoning_tokens` in the error instead of a bare
+  "no content".
+- **A deadline must cover body streaming.** The 248s call initially "passed" a 120s timeout
+  because aborting after headers does not stop `response.json()`. `complete()` now races the whole
+  call against one deadline, and a test feeds it a body that never resolves.
+- **Matcher tolerance is a recall decision.** Real model output produced a curly apostrophe and a
+  drifted sentence tail; both are now anchored, and a quote that is genuinely absent is still
+  refused. The stored excerpt is always the text that exists, never the model's version.
+
+### Batch size changes what the model thinks you asked for
+
+Same 8 segments of the ADR fixture, same prompt, `DOCWIZ_BATCH` varied (glm-5.3:free unless noted):
+
+| Setup | Kept per run | Stability |
+|---|---|---|
+| whole document, 1 call | 3, 7, 3, 8 (glm); 6, 3 (super-vl) | poor: different sets each run |
+| 1 segment per call | 8, 9 (glm); 18, 10 (super-vl) | good: 8 of 9 spans identical (glm) |
+| 4 segments per call | 1, 1 (glm) | stable, but recall collapses |
+
+The first hypothesis was right: **batch size, not model choice, drove most of the variance.** One
+segment per request made glm repeat itself almost exactly.
+
+But the counts are not monotonic (1 → 9 → 1 as the batch grows), which means this is a framing
+effect, not an accuracy curve. Given a whole document, the model returns a highlight reel; given
+one segment, it must answer for that segment and returns something for nearly every one — including
+trivia like "Create a directory for ADR files".
+
+So the next change is the prompt, not the batch number: state that there may be zero or many
+qualifying items and that every one must be returned. Then re-measure. Do not settle on
+`DOCWIZ_BATCH=1` as a default yet: it costs one request per segment, and Forge LLMs allow 100
+requests per minute, so a long page would hit the limit.
+
+### Prompt v2 and the A/B harness
+
+`core/prompt.js` now holds two versions. `v2` is the default; `v1` is kept only so the two can be
+compared under identical conditions.
+
+What v2 changes: it says how many items to return ("EVERY qualifying item, not only the most
+important one; zero items or many") and, more importantly, what does **not** qualify — setup steps
+that carry no constraint, navigation, marketing, definitions. v1 asked what to look for but never
+how much, which is why a whole document produced a highlight reel and a single segment produced
+one item per segment.
+
+Measure with overlap, not counts:
+
+```bash
+npm run ab     # v1 vs v2 at batch 0, 1 and 4, two runs each, scored by Jaccard
+```
+
+`scripts/compare-runs.js` scores any two JSON runs; `scripts/lib/compare.js` holds the metric and
+is unit-tested, including the case that matters most: the same count with no shared items scores
+zero.
+
+### The A/B is blocked on quota, not on code
+
+Measured on 2026-12-17: the OpenRouter account has **$0 purchased credits** ($0.013 of usage
+covered by the free allowance) and the account-wide `free-models-per-day` limit was exhausted
+after the earlier experiments. Retries cannot fix either; the runs fail with `rate_limited`.
+
+Two consequences worth remembering:
+
+- Free tiers are fine for a demo and useless for a measurement loop. Forge LLMs in production do
+  not have a per-day free quota, which is another argument for the D8 choice.
+- The experiment runner lives in `scripts/ab-experiment.js`, not in `/tmp`. The first runner was
+  lost when the runtime cleaned `/tmp` mid-experiment.
+
+### A/B result: v2 wins on stability and precision
+
+`npm run ab`, 8 segments, two runs per condition, `deepseek/deepseek-v4.1-flash-1214-free` through
+TokenRouter (OpenRouter's free pool was saturated and the account has no credits):
+
+| prompt | batch | kept | overlap |
+|---|---|---|---|
+| v1 | 0 | 5, 11 | 45% |
+| v1 | 1 | 11, 12 | 77% |
+| v2 | 0 | 4, 4 | 100% |
+| v2 | 1 | 6, 8 | 56% |
+| v2 | 4 | 5, 5 | 100% |
+
+The number that matters is not in the table: re-running v1 at batch 0 gave **7 items and then 0**.
+v2 never returned zero on a document that plainly contains risks. Overlap percentages hide that,
+because a zero-item run has nothing to disagree about.
+
+Qualitatively, v1 kept "Commit the ADR to your git repo" and the `.claude/skills/` setup line; v2
+dropped both and kept the due-diligence risk plus the two ADR requirements.
+
+Caveats: n=2 per condition, and counts move between sessions — v2 batch 0 gave 4, 4 in the matrix
+and 3, 3 when re-run for inspection. The direction is established; the magnitudes are indicative.
+
+**Conclusion: v2 with the whole document (batch 0) is the default.** Per-segment batching made v2
+worse (56%), so the completeness instruction does the work that batching was compensating for.
+
+### Providers
+
+`.env` decides the provider; the script defaults to OpenRouter only when nothing is set.
+
+| Provider | Model | Note |
+|---|---|---|
+| TokenRouter | `deepseek/deepseek-v4.1-flash-1214-free` | fast (2.7s for 2 segments) and cheap on tokens |
+| TokenRouter | `z-ai/glm-5.3-flash-free` | same job took 47.6s and 4x the output tokens |
+| OpenRouter | `z-ai/glm-5.3:free` | free pool rate-limits hard; no credits on the account |
+
+TokenRouter's `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` answers 403
+`insufficient_user_quota` despite the name.
+
+## Persistence: page to rendered annotation
+
+`core/use-cases/analyze-document.js` is the single path from a stored document to stored
+annotations. Every dependency is a port, so the same code runs against fixtures and in-memory
+repositories in tests and against Confluence, Forge SQL and Forge LLMs in production.
+
+The rules it enforces, each with a test:
+
+| Rule | Why |
+|---|---|
+| `now` is required, never defaulted | Annotation and event ids derive from their inputs; a retried run must reproduce them |
+| A model failure writes nothing | The model call happens before any write, so a timeout cannot leave a half-analyzed document |
+| Only machine statuses are superseded or retired | `verified`, `rejected` and `resolved` are human history; re-analysis does not erase a decision |
+| A vanished finding is retired, not deleted | `retire()` sets `superseded_by = NULL` and writes a `superseded` event with the reason |
+| Authorship comes from `snapshot.author` only | `buildAnnotations` never reads an author from model output |
+
+`core/annotation-view.js` decides what the macro may show: only the analyzed version, never a
+superseded row. It is pure, so the rendering rules are tested without a Forge runtime.
+
+### Wiring
+
+- `getAnnotations` (resolver) reads SQL and returns the view. Resolvers get 25 s, so they never
+  call a model.
+- `requestAnalysis` (resolver) pushes to the `analysis` queue with `requestedAt` stamped once.
+  A Forge retry reuses that instant, so it rewrites the same events instead of a second audit trail.
+- `handlers/consumers/analyze-document.js` runs the use case with 900 s, `ConfluenceSource`,
+  Forge SQL and `ForgeLlm`.
+- `ConfluenceSource` requests `.asUser()`, so a user cannot see annotations from a page they
+  cannot read.
+- Manifest adds the `analysis` consumer, the `analyze-document` function and the
+  `read:content:confluence` scope.
+
+### Verify locally
+
+```bash
+npm run persist:demo            # real model, in-memory repositories, prints the macro view
+npm run persist:demo -- 8200003
+npm test                        # 99 unit tests
+DOCWIZ_SQL_URL=... npm run test:integration
+```
+
+`test/integration/*.test.js` proves the same rules survive the SQL adapter. Verified locally
+against MariaDB 11.8 on Debian 13 with `npm run test:integration`: **20/20 pass**, including the
+three use-case tests (persist, converge on re-run, retire a vanished finding with an event).
+Production runs TiDB; the DDL and statements are MySQL dialect and TiDB-compatible, but watch the
+first TiDB run for dialect drift.
+
+Local server used for that run:
+
+```bash
+sudo apt-get install -y mariadb-server
+sudo mariadbd --user=mysql --datadir=/var/lib/mysql --port=3306 --bind-address=127.0.0.1 &
+sudo mariadb -e "CREATE USER IF NOT EXISTS 'docwiz'@'%' IDENTIFIED BY 'docwiz'; GRANT ALL ON *.* TO 'docwiz'@'%';"
+# then DOCWIZ_SQL_URL=mysql://docwiz:docwiz@127.0.0.1:3306/docwiz_test in .env
+```
+
+Gotcha: Node's `--env-file` never overrides a variable that is already exported. A shell that has
+`DOCWIZ_SQL_URL` set to empty makes every integration test skip while looking like a pass — check
+`env | grep DOCWIZ_SQL_URL` before believing a skip.
+
+### Forge runtime contracts that no unit test can see
+
+Everything below was discovered by running a real trigger on a disposable page. Each one passed
+every local test because the Forge SDKs are injected or mocked, and each failed only in production.
+Keep the smoke tests that pin the import shapes (`test/forge-imports.test.js`, `test/migrate.test.js`).
+
+- **Import shapes.** `@forge/sql` default export is the SQL client; `migrationRunner` is named.
+  `@forge/api` has **no named `api`** — it is the default export. `@forge/events` exports `Queue`.
+- **SQL errors are nested.** Forge reports `{ code: 'SQL_EXECUTION_ERROR', message: 'Unknown SQL
+  execution error', context: { debug: { code, errno, sqlMessage } } }`. Any predicate that reads
+  only `error.code` answers "not that error" and takes the wrong branch. Use `core/sql-error.js`.
+- **No placeholder in LIMIT.** `LIMIT ?` is valid MySQL and passes the TiDB integration tests, but
+  Forge answers `ERROR 1210 Incorrect arguments to LIMIT`. Inline a clamped integer
+  (`infrastructure/storage/sql/limit.js`).
+- **Product events have no user.** `api.asUser()` fails with `AUTH_TYPE_UNAVAILABLE` inside a
+  trigger or queue consumer. Background work must use `asApp()`.
+- **`requestConfluence` needs a Route.** A raw string throws "You must create your route using the
+  'route' export"; wrap the internally built path with `assumeTrustedRoute`.
+- **API v1 is gone for apps.** `/wiki/rest/api/content/{id}` answers 410 `GoneException` ("this
+  deprecated endpoint has been removed") to app traffic even though it still answers user tokens.
+  The source uses `/wiki/api/v2`, which requires the **granular** scope `read:page:confluence` —
+  the classic `read:confluence-content.all` gives 401 "scope does not match". Changing scopes needs
+  `forge deploy --approve MAJOR_VERSION_RULE` and `forge install --upgrade`.
+- **Model ids are exact.** `claude-haiku-4-5` is rejected; the supported ids are dated or versioned
+  (`claude-haiku-5-5`, `claude-sonnet-5`, …). See the Forge LLMs models page.
+- **`content` is not always a string.** Forge types a chat reply as `string | ContentPart[]`, and
+  Claude answers with the array form. Read it through `toText` in `forge-llm.js`.
+
+### Known gaps
+
+- Page events drive analysis (`handlers/triggers/page-events.js`). There is still no scheduled
+  reconciliation sweep, and `listDocuments` (the crawl) is not wired to any handler.
+- Priority scoring is generous: the Q3 brief fixture produced 8 high and 2 medium, no critical.
+  The model's own priority is weighted heavily in `core/priority.js`; revisit once there is more
+  than one document to calibrate against.

@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { analyzeDocument } from '../src/core/use-cases/analyze-document.js';
+import { LlmError } from '../src/ports/llm-port.js';
+import { DocumentSource } from '../src/ports/content-port.js';
+import { FixtureSource } from '../src/infrastructure/confluence/fixture-source.js';
+import { CORPUS_DIR } from './fixtures/index.js';
+import { fakeLlm } from './support/fake-llm.js';
+import { InMemoryAnnotationRepository, InMemoryDocumentRepository } from '../src/infrastructure/memory/repositories.js';
+
+const NOW = new Date('2026-12-17T09:00:00.000Z');
+const AUTHOR = { accountId: '712020:bb22', displayName: 'Marcus Lee' };
+
+/** A source whose version and text the test controls, so re-analysis can be exercised. */
+class ScriptedSource extends DocumentSource {
+  constructor({ version = 3, text }) {
+    super();
+    this.version = version;
+    this.text = text;
+  }
+
+  async fetchDocument(documentId) {
+    return {
+      ref: {
+        documentId,
+        sourceKind: 'page',
+        spaceKey: 'solenym',
+        spaceId: '32901',
+        title: 'Campaign brief',
+        version: this.version,
+        updatedAt: NOW.toISOString(),
+      },
+      bodyStorage: this.text,
+      author: AUTHOR,
+      authorSource: 'version_history',
+      labels: [],
+    };
+  }
+
+  extractText(snapshot) {
+    return snapshot.bodyStorage;
+  }
+}
+
+function harness({ source, llm }) {
+  const annotationRepository = new InMemoryAnnotationRepository();
+  const documentRepository = new InMemoryDocumentRepository();
+  return {
+    annotationRepository,
+    documentRepository,
+    run: (overrides = {}) =>
+      analyzeDocument({
+        documentId: '8200002',
+        source,
+        documentRepository,
+        annotationRepository,
+        llm,
+        now: NOW,
+        ...overrides,
+      }),
+  };
+}
+
+test('persists the document and the annotations the model proposed', async () => {
+  const source = new FixtureSource(CORPUS_DIR);
+  const llm = fakeLlm([
+    [
+      { quote: 'Total campaign budget is $120,000', category: 'financial', priority: 'high', confidence: 0.95 },
+      { quote: 'Creative assets are due 12 January 2027', category: 'deadline', priority: 'medium', confidence: 0.9 },
+    ],
+  ]);
+  const { run, annotationRepository, documentRepository } = harness({ source, llm });
+
+  const result = await run();
+
+  assert.equal(result.kept, 2);
+  assert.equal(result.inserted, 2);
+  assert.equal(result.updated, 0);
+  assert.equal(result.retired, 0);
+
+  const document = await documentRepository.findById('8200002');
+  assert.equal(document.analyzedVersion, 3);
+  assert.equal(document.indexState, 'indexed');
+  assert.equal(document.spaceId, '32901');
+  assert.match(document.contentHash, /^[0-9a-f]{64}$/);
+
+  const stored = await annotationRepository.listByDocument('8200002');
+  assert.equal(stored.length, 2);
+  for (const annotation of stored) {
+    assert.equal(annotation.authorAccountId, AUTHOR.accountId, 'authorship comes from metadata');
+    assert.equal(annotation.authorSource, 'version_history');
+    assert.equal(annotation.versionNumber, 3);
+    assert.ok(annotation.spanStart >= 0);
+    assert.ok(annotation.spanEnd > annotation.spanStart);
+  }
+});
+
+test('a quote that is not in the document is refused, and no annotation is written', async () => {
+  const source = new FixtureSource(CORPUS_DIR);
+  const llm = fakeLlm([
+    [{ quote: 'We will double the campaign budget in Q4', category: 'financial', priority: 'high', confidence: 0.99 }],
+  ]);
+  const { run, annotationRepository, documentRepository } = harness({ source, llm });
+
+  const result = await run();
+
+  assert.equal(result.kept, 0);
+  assert.equal(result.inserted, 0);
+  assert.deepEqual(result.dropped.map((entry) => entry.reason), ['quote_not_found']);
+  assert.equal((await annotationRepository.listByDocument('8200002')).length, 0);
+
+  // The document is still recorded as analyzed: otherwise a page with nothing to flag would be
+  // re-analyzed forever, and every run would pay for the same empty answer.
+  const document = await documentRepository.findById('8200002');
+  assert.equal(document.analyzedVersion, 3);
+});
+
+test('an author named by the model never reaches the record', async () => {
+  const source = new FixtureSource(CORPUS_DIR);
+  const llm = fakeLlm([
+    [
+      {
+        quote: 'Total campaign budget is $120,000',
+        category: 'financial',
+        priority: 'high',
+        confidence: 0.95,
+        author: 'Jane Doe',
+        authorAccountId: 'invented',
+      },
+    ],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const [annotation] = await annotationRepository.listByDocument('8200002');
+
+  assert.equal(annotation.authorAccountId, AUTHOR.accountId);
+  assert.equal(JSON.stringify(annotation).includes('Jane Doe'), false);
+});
+
+test('re-analysis supersedes what survived and retires what vanished', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The campaign budget is $120,000 and must be approved by finance. The launch is blocked on pricing.',
+  });
+  const llm = fakeLlm([
+    [
+      { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.9 },
+    ],
+    [{ quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 }],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const first = await annotationRepository.listByDocument('8200002');
+  assert.equal(first.length, 2);
+  const budgetBefore = first.find((annotation) => annotation.category === 'financial');
+  const riskBefore = first.find((annotation) => annotation.category === 'risk');
+
+  source.version = 4;
+  source.text = 'The campaign budget is $120,000 and must be approved by finance.';
+
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
+
+  assert.equal(result.kept, 1);
+  assert.equal(result.superseded, 1);
+  assert.equal(result.retired, 1);
+
+  const budgetAfter = await annotationRepository.findById(budgetBefore.id);
+  assert.equal(budgetAfter.status, 'superseded');
+  assert.ok(budgetAfter.supersededBy, 'a surviving finding points at its replacement');
+
+  const riskAfter = await annotationRepository.findById(riskBefore.id);
+  assert.equal(riskAfter.status, 'superseded');
+  assert.equal(riskAfter.supersededBy, null, 'a vanished finding has no successor');
+
+  const events = await annotationRepository.listEvents(riskBefore.id);
+  assert.equal(events.at(-1).payload.reason, 'no_longer_present');
+});
+
+test('a human verdict outranks the model, so re-analysis leaves it alone', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The launch is blocked on pricing. The budget is $120,000.',
+  });
+  const llm = fakeLlm([
+    [
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.9 },
+      { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+    ],
+    [{ quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 }],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const [risk] = (await annotationRepository.listByDocument('8200002')).filter(
+    (annotation) => annotation.category === 'risk',
+  );
+  await annotationRepository.recordVerdict(risk.id, { status: 'verified', actorAccountId: '712020:user', at: NOW });
+
+  source.version = 4;
+  source.text = 'The budget is $120,000.';
+
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
+
+  assert.equal(result.retired, 0, 'a verified annotation is not retired');
+  const after = await annotationRepository.findById(risk.id);
+  assert.equal(after.status, 'verified');
+});
+
+test('the use case refuses to run without an explicit instant', async () => {
+  const { run } = harness({
+    source: new FixtureSource(CORPUS_DIR),
+    llm: fakeLlm([]),
+  });
+
+  await assert.rejects(() => run({ now: undefined }), /explicit Date/);
+});
+
+test('a model failure writes nothing at all', async () => {
+  const source = new FixtureSource(CORPUS_DIR);
+  const llm = fakeLlm([new LlmError('upstream timed out', { code: 'timeout' })]);
+  const { run, annotationRepository, documentRepository } = harness({ source, llm });
+
+  await assert.rejects(() => run(), /upstream timed out/);
+
+  assert.equal((await annotationRepository.listByDocument('8200002')).length, 0);
+  assert.equal(await documentRepository.findById('8200002'), null);
+});
+
+test('analyzing an older version does not move the document backwards', async () => {
+  const source = new ScriptedSource({ version: 3, text: 'The budget is $120,000.' });
+  const llm = fakeLlm([[{ quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 }]]);
+  const { run, documentRepository, annotationRepository } = harness({ source, llm });
+
+  await documentRepository.upsert({
+    documentId: '8200002',
+    sourceKind: 'page',
+    spaceKey: 'solenym',
+    spaceId: '32901',
+    title: 'Campaign brief',
+    currentVersion: 9,
+    analyzedVersion: 9,
+    indexState: 'indexed',
+    updatedAt: NOW,
+  });
+
+  await run();
+
+  const document = await documentRepository.findById('8200002');
+  assert.equal(document.currentVersion, 9, 'the page is still ahead of what was analyzed');
+  assert.equal(
+    document.analyzedVersion,
+    9,
+    'a late run for an older version must not hide the fresher findings already on the page',
+  );
+
+  const stored = await annotationRepository.listByDocument('8200002');
+  assert.equal(
+    stored.every((annotation) => annotation.versionNumber === 3),
+    true,
+    'the findings are still recorded against the version that was actually read',
+  );
+});
+

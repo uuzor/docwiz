@@ -1,0 +1,12 @@
+{
+  "documentId": "8200004",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "32901",
+  "title": "New Starter Onboarding Policy",
+  "version": 12,
+  "author": { "accountId": "712020:dd44", "displayName": "Aisha Bello" },
+  "updatedAt": "2026-09-15T11:00:00.000Z",
+  "labels": ["hr", "policy"],
+  "bodyStorage": "<h2>Scope</h2><p>This policy applies to all new starters, including contractors, and covers the first 30 days.</p><h2>Requirements</h2><p>Line managers must complete the onboarding checklist within <strong>5 working days</strong> of the start date. Equipment requests must be raised at least <strong>10 working days before</strong> the start date.</p><h2>Personal data</h2><p>Onboarding records contain personal data, including home address and emergency contacts. These records are restricted to People Operations and the line manager, and must be deleted 24 months after the start date.</p><h2>Decision</h2><p>We decided to move all onboarding checklists into Confluence templates, replacing the previous spreadsheet process.</p>"
+}

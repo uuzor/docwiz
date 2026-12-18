@@ -1,0 +1,9 @@
+node_modules/
+.idea/
+
+/.forge/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
