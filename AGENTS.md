@@ -164,10 +164,32 @@ agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.m
 - `avi:confluence:updated:page` payload carries everything needed to decide without fetching:
   `eventCreatedDate`, `atlassianId`, `selfGenerated`, and `content.{id,status,title,space.id,
   space.key,version.number,version.by.accountId}`.
-- Trigger `filter` supports `appIsLicensed`, `ignoreSelf`, and `expression`
-  (`event.content.status == 'current'` skips drafts/archived before the function is invoked),
-  plus `onError`. Retries are requested by returning an `InvocationError` and cap at four.
-- Consumer modules have no concurrency option, so per-page serialization must be ours.
+- Trigger `filter` supports `appIsLicensed` and `expression` (`event.content.status ==
+  'current'` skips drafts/archived before the function is invoked), plus `onError`. Retries are
+  requested by returning an `InvocationError` and cap at four.
+- **`ignoreSelf` is Jira-only.** Lint rejects it on Confluence events
+  (`valid-module-required`), so self-generated events are dropped in `core/page-event.js` using
+  the payload's `selfGenerated` flag.
+- Trigger functions cannot declare `timeoutSeconds` (lint: "not referenced by a consumer
+  module"), and a trigger key may not equal its function key — `page-events` triggers
+  `page-events-handler`.
+- Consumer modules have no concurrency option, so per-page serialization must be ours: the
+  `jobs` primary key on `uuid(documentId:version)` is the only atomic gate.
+
+## Page-event pipeline (v4.0.0)
+
+Corpus rule: **every space where the app is installed, minus `app_config.excluded_spaces`** (a
+JSON array of space keys, case-insensitive). Exclusion blocks automatic analysis only; a user
+clicking Analyze in the macro always wins.
+
+Flow: `avi:confluence:{created,updated}:page` → `handlers/triggers/page-events.js` → parse
+(`core/page-event.js`) → corpus check (`core/corpus.js`) → `jobs.claim` → `analysis` queue →
+consumer (`migrate` → `analyzeDocument` → job succeeded/failed).
+
+- The instant is `event.eventCreatedDate`, never `Date.now()`, so a retry rewrites the same rows.
+- A failed job is reclaimable; a queued or succeeded one is not.
+- `annotation-view.js` marks a page `stale` when `current_version > analyzed_version`, and the
+  macro shows that badge instead of silently presenting findings for old text.
 
 
 ## Running the SQL integration tests locally

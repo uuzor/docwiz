@@ -4,6 +4,7 @@ import { ConfluenceSource } from '../../infrastructure/confluence/confluence-sou
 import { ForgeLlm } from '../../infrastructure/llm/forge-llm.js';
 import { SqlAnnotationRepository } from '../../infrastructure/storage/sql/repositories/annotation-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
+import { SqlJobRepository } from '../../infrastructure/storage/sql/repositories/job-repository.js';
 import { migrate } from '../../infrastructure/storage/sql/migrate.js';
 
 /**
@@ -19,23 +20,43 @@ export async function handler(event) {
   const requestedAt = new Date(body.requestedAt ?? '');
   assertInstant(requestedAt, 'analysis requestedAt');
 
-  // Nothing pushes to the schema queue yet, and a fresh install has no tables. The runner records
-  // applied operations per installation, so this is a no-op after the first run.
+  const jobId = body.jobId ? String(body.jobId) : null;
+  const jobs = new SqlJobRepository();
+
+  // A fresh install has no tables: DDL runs here rather than at install, because the install
+  // handler races the eventual consistency of app permissions. The runner records applied
+  // operations per installation, so this is a no-op after the first run.
   await migrate();
+  if (jobId) await jobs.markRunning(jobId, requestedAt);
 
-  const result = await analyzeDocument({
-    documentId,
-    source: new ConfluenceSource(),
-    documentRepository: new SqlDocumentRepository(),
-    annotationRepository: new SqlAnnotationRepository(),
-    llm: new ForgeLlm(),
-    now: requestedAt,
-  });
+  try {
+    const result = await analyzeDocument({
+      documentId,
+      source: new ConfluenceSource(),
+      documentRepository: new SqlDocumentRepository(),
+      annotationRepository: new SqlAnnotationRepository(),
+      llm: new ForgeLlm(),
+      now: requestedAt,
+    });
 
-  // Kept small: log lines are capped per invocation and the result is already in SQL.
-  console.log(
-    `analyzed ${result.documentId} v${result.version}: ${result.kept} kept, ${result.superseded} superseded, ${result.retired} retired`,
-  );
+    if (jobId) await jobs.finish(jobId, 'succeeded', requestedAt, null);
 
-  return result;
+    // Kept small: log lines are capped per invocation and the result is already in SQL.
+    console.log(
+      `analyzed ${result.documentId} v${result.version}: ${result.kept} kept, ${result.superseded} superseded, ${result.retired} retired`,
+    );
+
+    return result;
+  } catch (error) {
+    // A job left `running` would swallow every later event for this version, so it is closed as
+    // failed. Failed jobs are reclaimable, so the next edit retries the work.
+    if (jobId) {
+      try {
+        await jobs.finish(jobId, 'failed', requestedAt, 'ANALYSIS_FAILED');
+      } catch (bookkeepingError) {
+        console.error(`could not close job ${jobId}: ${bookkeepingError.message}`);
+      }
+    }
+    throw error;
+  }
 }

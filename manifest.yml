@@ -6,6 +6,20 @@ modules:
   sql:
     - key: docwiz-db
       engine: mysql
+  trigger:
+    - key: page-events
+      function: page-events-handler
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+      filter:
+        appIsLicensed: true
+        # ignoreSelf is Jira-only for product events, so self-generated events are dropped in
+        # page-event.js instead (the payload carries `selfGenerated`).
+        # Drafts and archived pages never reach the function, so they never cost a model call.
+        expression: event.content.status == 'current'
+        # If the expression itself fails, still invoke and log: a filter bug must not lose events.
+        onError: RECEIVE_AND_LOG
   consumer:
     - key: schema-migration-consumer
       queue: schema
@@ -38,6 +52,8 @@ modules:
     - key: analyze-document
       handler: handlers/consumers/analyze-document.handler
       timeoutSeconds: 900
+    - key: page-events-handler
+      handler: handlers/triggers/page-events.handler
 permissions:
   scopes:
     # ConfluenceSource.fetchDocument reads /wiki/rest/api/content/{id} with
@@ -46,6 +62,8 @@ permissions:
     - read:confluence-content.all
     - read:space:confluence
     - read:confluence-user
+    # Required by every Confluence page event (docs: events-reference/confluence).
+    - read:confluence-content.summary
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit

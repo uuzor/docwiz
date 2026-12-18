@@ -1,6 +1,8 @@
 import { priorityRank } from '../../core/taxonomy.js';
 import { AnnotationRepository } from '../../ports/annotation-repository.js';
+import { ConfigRepository } from '../../ports/config-repository.js';
 import { DocumentRepository } from '../../ports/document-repository.js';
+import { JobRepository } from '../../ports/job-repository.js';
 
 /**
  * Port implementations backed by Maps, for tests and for local runs without a database. They
@@ -120,5 +122,64 @@ export class InMemoryDocumentRepository extends DocumentRepository {
       if (row.spaceKey === spaceKey) counts[row.indexState] = (counts[row.indexState] ?? 0) + 1;
     }
     return counts;
+  }
+}
+
+export class InMemoryJobRepository extends JobRepository {
+  constructor() {
+    super();
+    this.rows = new Map();
+  }
+
+  async claim({ jobId, kind, documentId = null, requestedBy = null, at }) {
+    const existing = this.rows.get(jobId);
+    if (existing) {
+      if (existing.state !== 'failed') return false;
+      this.rows.set(jobId, { ...existing, state: 'queued', attempts: existing.attempts + 1, errorCode: null, finishedAt: null });
+      return true;
+    }
+
+    this.rows.set(jobId, {
+      jobId,
+      kind,
+      documentId,
+      state: 'queued',
+      attempts: 1,
+      requestedBy,
+      errorCode: null,
+      createdAt: at,
+      finishedAt: null,
+    });
+    return true;
+  }
+
+  async markRunning(jobId) {
+    const row = this.rows.get(jobId);
+    if (row) this.rows.set(jobId, { ...row, state: 'running' });
+  }
+
+  async finish(jobId, state, at, errorCode = null) {
+    const row = this.rows.get(jobId);
+    if (row) this.rows.set(jobId, { ...row, state, errorCode, finishedAt: at });
+  }
+
+  async findById(jobId) {
+    return this.rows.get(jobId) ?? null;
+  }
+}
+
+export class InMemoryConfigRepository extends ConfigRepository {
+  constructor(initial = {}) {
+    super();
+    this.values = new Map(Object.entries(initial));
+  }
+
+  async get(key) {
+    return this.values.get(key) ?? null;
+  }
+
+  async set(key, value) {
+    this.values.set(key, value);
+    return 'inserted';
   }
 }

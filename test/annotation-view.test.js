@@ -73,3 +73,26 @@ test('dates leave the view as ISO strings so they survive the resolver boundary'
   assert.equal(view.annotations[0].createdAt, '2026-12-17T09:00:00.000Z');
   assert.equal(view.annotations[0].authorAccountId, '712020:bb22');
 });
+
+test('a page edited after analysis is marked stale, and still shows the analyzed version', () => {
+  const view = buildAnnotationView({
+    document: { analyzedVersion: 3, currentVersion: 5 },
+    annotations: [annotation({})],
+  });
+
+  assert.equal(view.stale, true);
+  assert.equal(view.currentVersion, 5);
+  assert.equal(view.analyzedVersion, 3);
+  assert.equal(view.annotations.length, 1, 'the findings describe text the reader can still see');
+});
+
+test('a page at the analyzed version is not stale', () => {
+  const view = buildAnnotationView({ document: { analyzedVersion: 3, currentVersion: 3 }, annotations: [annotation({})] });
+  assert.equal(view.stale, false);
+});
+
+test('an unanalyzed page is never stale, even when the versions disagree', () => {
+  const view = buildAnnotationView({ document: { analyzedVersion: null, currentVersion: 7 }, annotations: [] });
+  assert.equal(view.stale, false);
+  assert.equal(view.currentVersion, null);
+});

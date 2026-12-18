@@ -35,3 +35,14 @@ export function annotationEventId({ annotationId: id, eventType, actorAccountId 
   const stamp = at instanceof Date ? at.toISOString() : String(at ?? '');
   return uuidFromSeed(['docwiz:annotation-event:v1', id, eventType, actorAccountId, stamp].join('|'));
 }
+
+/**
+ * One job per (document, version). The primary key is the dedupe: two deliveries of the same
+ * event race to insert, one wins, and the loser never reaches the model.
+ */
+export function analysisJobId({ documentId, versionNumber }) {
+  if (!documentId || !Number.isInteger(versionNumber)) {
+    throw new TypeError('analysisJobId needs documentId and an integer versionNumber');
+  }
+  return uuidFromSeed(['docwiz:analysis-job:v1', documentId, versionNumber].join('|'));
+}

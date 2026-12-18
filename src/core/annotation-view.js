@@ -9,7 +9,7 @@ import { priorityRank } from './taxonomy.js';
  */
 export function buildAnnotationView({ document = null, annotations = [] }) {
   if (!document || document.analyzedVersion === null || document.analyzedVersion === undefined) {
-    return { status: 'not_analyzed', analyzedVersion: null, counts: {}, annotations: [] };
+    return { status: 'not_analyzed', analyzedVersion: null, currentVersion: null, stale: false, counts: {}, annotations: [] };
   }
 
   const current = annotations
@@ -25,9 +25,17 @@ export function buildAnnotationView({ document = null, annotations = [] }) {
     counts[annotation.priority] = (counts[annotation.priority] ?? 0) + 1;
   }
 
+  // A page edited after analysis still renders the analyzed version, because those findings
+  // describe text the reader can still see. The badge is the honest part: it says the page has
+  // moved on, and the automatic run lands a few minutes later.
+  const currentVersion = Number.isInteger(document.currentVersion) ? document.currentVersion : null;
+  const stale = currentVersion !== null && currentVersion > document.analyzedVersion;
+
   return {
     status: current.length === 0 ? 'empty' : 'ok',
     analyzedVersion: document.analyzedVersion,
+    currentVersion,
+    stale,
     documentTitle: document.title ?? null,
     counts,
     annotations: current.map((annotation) => ({

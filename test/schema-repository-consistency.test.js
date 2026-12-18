@@ -5,7 +5,9 @@ import parserPackage from 'node-sql-parser';
 
 import { MIGRATIONS } from '../src/infrastructure/storage/sql/ddl.js';
 import * as annotations from '../src/infrastructure/storage/sql/repositories/annotation-repository.js';
+import * as configs from '../src/infrastructure/storage/sql/repositories/config-repository.js';
 import * as documents from '../src/infrastructure/storage/sql/repositories/document-repository.js';
+import * as jobs from '../src/infrastructure/storage/sql/repositories/job-repository.js';
 
 const { Parser } = parserPackage;
 const parser = new Parser();
@@ -61,6 +63,8 @@ const schema = schemaFromMigrations();
 const statements = [
   ...Object.entries(documents).map(([name, query]) => [`documents.${name}`, query]),
   ...Object.entries(annotations).map(([name, query]) => [`annotations.${name}`, query]),
+  ...Object.entries(jobs).map(([name, query]) => [`jobs.${name}`, query]),
+  ...Object.entries(configs).map(([name, query]) => [`app_config.${name}`, query]),
 ].filter(([, query]) => typeof query === 'string' && /^(INSERT|UPDATE|SELECT)/i.test(query));
 
 test('repository statements exist to be checked', () => {

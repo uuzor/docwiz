@@ -1,4 +1,7 @@
 import { buildAnnotationView } from '../annotation-view.js';
+import { isSchemaMissingError } from '../schema-error.js';
+
+export { isSchemaMissingError };
 
 /**
  * The macro's read path. On a fresh installation the tables do not exist yet — DDL runs in the
@@ -17,8 +20,4 @@ export async function readAnnotationView({ documentId, documentRepository, annot
     if (isSchemaMissingError(error)) return buildAnnotationView({});
     throw error;
   }
-}
-
-export function isSchemaMissingError(error) {
-  return error?.code === 'ER_NO_SUCH_TABLE' || /table .*doesn'?t exist|no such table/i.test(error?.message ?? '');
 }

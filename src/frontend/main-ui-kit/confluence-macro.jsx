@@ -65,6 +65,16 @@ const App = () => {
     </Button>
   );
 
+  const staleNotice = view.stale ? (
+    <SectionMessage appearance="warning" title="This page changed after it was analyzed">
+      <Text>
+        These findings describe version {view.analyzedVersion}; the page is now at version {view.currentVersion}.
+        Analysis runs automatically a few minutes after an edit.
+      </Text>
+      {analyzePrompt}
+    </SectionMessage>
+  ) : null;
+
   if (view.status === 'not_analyzed') {
     return (
       <Stack space="space.200">
@@ -79,10 +89,11 @@ const App = () => {
     return (
       <Stack space="space.200">
         <Heading level="h3">docwiz</Heading>
+        {staleNotice}
         <EmptyState header="Nothing to flag">
           <Text>Version {view.analyzedVersion} was analyzed and no decisions, risks or deadlines were found.</Text>
         </EmptyState>
-        {analyzePrompt}
+        {view.stale ? null : analyzePrompt}
       </Stack>
     );
   }
@@ -90,6 +101,7 @@ const App = () => {
   return (
     <Stack space="space.200">
       <Heading level="h3">docwiz — {view.annotations.length} findings</Heading>
+      {staleNotice}
       <Text>
         From version {view.analyzedVersion}. Authorship comes from the page history, never from the model.
       </Text>
