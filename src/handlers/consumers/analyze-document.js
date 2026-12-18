@@ -4,6 +4,7 @@ import { ConfluenceSource } from '../../infrastructure/confluence/confluence-sou
 import { ForgeLlm } from '../../infrastructure/llm/forge-llm.js';
 import { SqlAnnotationRepository } from '../../infrastructure/storage/sql/repositories/annotation-repository.js';
 import { SqlDocumentRepository } from '../../infrastructure/storage/sql/repositories/document-repository.js';
+import { migrate } from '../../infrastructure/storage/sql/migrate.js';
 
 /**
  * Analysis runs here because a consumer gets 900 seconds and the resolver gets 25. The event body
@@ -17,6 +18,10 @@ export async function handler(event) {
 
   const requestedAt = new Date(body.requestedAt ?? '');
   assertInstant(requestedAt, 'analysis requestedAt');
+
+  // Nothing pushes to the schema queue yet, and a fresh install has no tables. The runner records
+  // applied operations per installation, so this is a no-op after the first run.
+  await migrate();
 
   const result = await analyzeDocument({
     documentId,

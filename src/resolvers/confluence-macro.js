@@ -1,7 +1,7 @@
 import { Queue } from '@forge/events';
 import Resolver from '@forge/resolver';
 
-import { buildAnnotationView } from '../core/annotation-view.js';
+import { readAnnotationView } from '../core/use-cases/read-annotation-view.js';
 import { SqlAnnotationRepository } from '../infrastructure/storage/sql/repositories/annotation-repository.js';
 import { SqlDocumentRepository } from '../infrastructure/storage/sql/repositories/document-repository.js';
 
@@ -13,15 +13,12 @@ const resolver = new Resolver();
 
 resolver.define('getAnnotations', async (request) => {
   const documentId = contentIdOf(request);
-  if (!documentId) return buildAnnotationView({});
+  if (!documentId) return readAnnotationView({ documentId: null });
 
   const documents = new SqlDocumentRepository();
   const annotations = new SqlAnnotationRepository();
 
-  const document = await documents.findById(documentId);
-  if (!document) return buildAnnotationView({});
-
-  return buildAnnotationView({ document, annotations: await annotations.listByDocument(documentId) });
+  return readAnnotationView({ documentId, documentRepository: documents, annotationRepository: annotations });
 });
 
 resolver.define('requestAnalysis', async (request) => {

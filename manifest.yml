@@ -1,4 +1,8 @@
 modules:
+  llm:
+    - key: docwiz-llm
+      model:
+        - claude
   sql:
     - key: docwiz-db
       engine: mysql
@@ -36,7 +40,12 @@ modules:
       timeoutSeconds: 900
 permissions:
   scopes:
-    - read:content:confluence
+    # ConfluenceSource.fetchDocument reads /wiki/rest/api/content/{id} with
+    # expand=body.storage,version,space, so it needs the v1 content scope, the space
+    # scope for the expansion, and the user scope for version.by (the real author).
+    - read:confluence-content.all
+    - read:space:confluence
+    - read:confluence-user
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
