@@ -147,6 +147,29 @@ agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.m
   risk). `upsert` = INSERT, catch `ER_DUP_ENTRY`, then full-row UPDATE.
 - Parameterise only via `sql.prepare(q).bindParams(...args).execute()`; `bindParams` is variadic.
 
+## Forge runtime facts (verified 2026-12-17)
+
+- Deployed as 3.1.0 to `development` and installed on `one-atlas-magy.atlassian.net` with
+  `read:confluence-content.all`, `read:space:confluence`, `read:confluence-user`, plus the
+  `llm` module (`model: [claude]`). `forge lint` passes with 0 errors; scope additions show up
+  as a `MAJOR_VERSION_RULE` approval, not an error.
+- Nothing pushes to the `schema` queue, so DDL never ran on a fresh install. The analysis
+  consumer calls `migrate()` before its first write, and `readAnnotationView` treats a missing
+  table as `not_analyzed`.
+- There is no `forge invoke` command. The only programmatic entry points are resolvers (UI),
+  consumers (queues) and web triggers; verifying a resolver needs a browser.
+- Confluence page events require `read:confluence-content.summary`. Trashed and deleted events
+  additionally require `write:confluence-content`, which would break the read-only promise in
+  `pipeline.md` §2.2 — do not subscribe to them.
+- `avi:confluence:updated:page` payload carries everything needed to decide without fetching:
+  `eventCreatedDate`, `atlassianId`, `selfGenerated`, and `content.{id,status,title,space.id,
+  space.key,version.number,version.by.accountId}`.
+- Trigger `filter` supports `appIsLicensed`, `ignoreSelf`, and `expression`
+  (`event.content.status == 'current'` skips drafts/archived before the function is invoked),
+  plus `onError`. Retries are requested by returning an `InvocationError` and cap at four.
+- Consumer modules have no concurrency option, so per-page serialization must be ours.
+
+
 ## Running the SQL integration tests locally
 
 No Docker or root is needed. TiDB ships a single unprivileged binary and is the same engine
