@@ -494,28 +494,47 @@ Keep the smoke tests that pin the import shapes (`test/forge-imports.test.js`, `
 
 ## Calibration (W13, 2026-12-18)
 
-The demo page returned **12 findings on six sentences**. Tolerable on one page; across a space it is
-24,000 findings, a dashboard nobody reads, and a credit bill. Calibration is therefore a gate on
-indexing, not polish that follows it.
+The complaint that started this work: **12 findings on six sentences**. Across a space that is
+24,000 findings, a dashboard nobody reads, and a credit bill. Calibration therefore gates indexing.
+
+The measurement changed two of the decisions, so read the numbers before changing the constants.
 
 ### Two layers, deliberately separate
 
 | Layer | File | Question |
 | --- | --- | --- |
-| Validation | `core/analyze.js` | Is this true? Quote must exist, span must be inside its segment, category must be in the vocabulary. |
-| Calibration | `core/calibrate.js` | Is this worth a reader's attention? Floor, merge, cap. |
+| Validation | `core/analyze.js` | Is this true? The quote must exist, the span must sit inside its segment, the category must be in the vocabulary. |
+| Calibration | `core/calibrate.js` | Is this worth a reader's attention? Merge, floor, cap. |
 
 A finding can be perfectly true and still be noise, so the two never merge. `buildAnnotations` keeps
-its signature and behaviour; the policy is applied in `core/use-cases/analyze-document.js`.
+its behaviour; the policy is applied in `core/use-cases/analyze-document.js`. Order is **merge →
+floor → cap**: a restatement of a confident finding is a duplicate, not a doubtful one, and counting
+it as low confidence would blame the wrong thing.
 
-### The policy
+### The policy, and why these numbers
 
-- **Confidence floor** `0.45` (`CONFIDENCE_FLOOR`). Below it, the finding is not stored. A missing
-  confidence counts as below the floor — an unquantified finding cannot be defended.
-- **Merge overlapping spans** — two findings on one sentence are one finding. Winner is severity, then
-  confidence, then the longer span. Adjacent spans (`end === start`) are *not* merged.
-- **Per-page cap** `8` (`MAX_FINDINGS_PER_PAGE`). A backstop for a model that ignores the prompt; the
-  prompt is the mechanism.
+- **Confidence floor `0.7`** (`CONFIDENCE_FLOOR`) — the same number as `MIN_CONFIDENCE`, on purpose:
+  one threshold for "trust without a human" and one for "publish at all". A missing confidence counts
+  as below the floor; an unquantified finding cannot be defended.
+- **Merge overlapping spans** — severity, then confidence, then the longer span wins. Adjacent spans
+  (`end === start`) are not merged.
+- **Per-page cap `12`** (`MAX_FINDINGS_PER_PAGE`) — a backstop for a model that ignores the prompt.
+
+Measured on the five corpus documents with v3 and a live model:
+
+| floor | kept | golden kept | golden lost |
+| --- | --- | --- | --- |
+| 0.45–0.60 | 30 | 18 | 0 |
+| 0.70–0.80 | 27 | 18 | 0 |
+| 0.85 | 21 | 15 | 3 |
+
+The 0.85 row is the important one: above 0.80 the model's confidences stop separating good from bad
+and golden findings start disappearing. 0.70 removes the model's own least-confident tail without
+costing anything a human marked.
+
+**The cap was 8 and that was wrong.** The campaign brief produced 10 candidates; the cap cut two, one
+of which was a real action item ("Marcus to confirm the pricing page owner by 20 December"). 12 keeps
+it and still bounds a runaway page.
 
 Both thresholds are read per analysis from `app_config`, so they can be tuned against a real space
 without a deploy:
@@ -534,21 +553,45 @@ Invalid values fall back to the default instead of stopping analysis (same fail-
 When the policy drops a finding that was published last run, `retirePrevious` records
 `reason: 'suppressed_by_calibration'`, not `no_longer_present`. The text did not disappear; we chose
 not to publish it, and the audit trail must not claim otherwise. `calibrate` returns
-`suppressed.keys` (category:quoteHash) precisely so this distinction is possible.
+`suppressed.keys` (category:quoteHash) so the distinction is possible at all.
 
-### Prompt v3
+### What prompt v3 actually changed
 
-`v3` is the default. It removes v2's "Return EVERY qualifying item", which was an instruction to
-over-report, and adds: one item per sentence, a budget ("a page of six sentences rarely holds more
-than three"), quote the commitment itself rather than a fragment pointing at it, and confidence means
-"a reviewer would act on this" rather than "the words exist". v1 and v2 stay for A/B.
+v3 drops v2's "Return EVERY qualifying item" — an instruction to over-report — and adds one item per
+sentence, a budget ("a page of six sentences rarely holds more than three"), quote the commitment
+itself, and confidence means "a reviewer would act on this".
+
+Measured on the same six-sentence page:
+
+| | v2 | v3 |
+| --- | --- | --- |
+| findings | 6 | 6 |
+| confidence range | 0.88–0.98 | 0.60–0.95 |
+| priorities | 5 high, 1 medium | 1 critical, 2 high, 3 medium |
+
+**The count did not drop. The ranking did.** v2 marked everything high with near-identical
+confidence, which makes severity useless as a filter. v3 puts the two marginal items at the bottom
+with `medium`. That is the real gain, and it is the one that matters for a view that shows critical
+and high first.
+
+Two things this measurement also taught, both worth remembering before trusting the floor:
+
+- The model's confidence is **unstable run to run**. The same two marginal items scored 0.60/0.70 on
+  one run and above 0.70 on the next. A floor is a weak lever on a six-sentence page; do not read a
+  one-run difference as an improvement.
+- One item per sentence means a six-sentence page yields six findings no matter what the prompt
+  says. If the volume still hurts at space scale, the next lever is the **view** (show critical and
+  high by default), or a density cap — and a density cap needs validating against the golden
+  fixtures first, because a policy page with four requirements in six sentences would be cut.
 
 ### Measurement
 
-- `test/calibrate.test.js` holds the noisy-page regression: 12 candidates over 6 sentences collapse to
-  exactly 3, each survivor spanning its whole sentence.
-- All five corpus documents now carry `test/fixtures/expected/*.json`; a test asserts every corpus
-  document has expectations, and that **calibration never drops a finding a human marked `mustFind`**.
-- What the model actually returns can only be measured live (`npm run analyze:live`, `npm run ab`).
-  The unit suite pins the deterministic half; the prompt is verified by reading real output, not by
-  asserting that a string exists.
+- `test/calibrate.test.js` covers merge, floor, cap, order-independence, immutability and the
+  `suppressed` bookkeeping. The 12-to-3 fixture there proves the **mechanism**; the live model does
+  not usually restate itself, so it does not prove what the model produces.
+- All five corpus documents carry `test/fixtures/expected/*.json`, and a test asserts every corpus
+  document has expectations and that **calibration never drops a finding a human marked `mustFind`**.
+  That test feeds confidence 0.8; it pins the policy against the fixtures, not against the model.
+- `npm run analyze:live` now applies calibration before printing, so the numbers it reports are what
+  production would publish. Add `DOCWIZ_PROMPT=v2` to compare versions.
+- What the model returns can only be measured live. The unit suite pins the deterministic half.

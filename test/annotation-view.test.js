@@ -91,6 +91,21 @@ test('a page at the analyzed version is not stale', () => {
   assert.equal(view.stale, false);
 });
 
+test('a resolved verdict is carried through, and machine statuses default to none', () => {
+  const withVerdict = buildAnnotationView({
+    document: { analyzedVersion: 3 },
+    annotations: [annotation({ status: 'verified' })],
+    verdicts: { a: { actorAccountId: '712020:verifier', at: new Date('2026-12-18T10:00:00.000Z') } },
+  });
+  assert.deepEqual(withVerdict.annotations[0].verdict, {
+    actorAccountId: '712020:verifier',
+    at: '2026-12-18T10:00:00.000Z',
+  });
+
+  const machine = buildAnnotationView({ document: { analyzedVersion: 3 }, annotations: [annotation({})] });
+  assert.equal(machine.annotations[0].verdict, null);
+});
+
 test('an unanalyzed page is never stale, even when the versions disagree', () => {
   const view = buildAnnotationView({ document: { analyzedVersion: null, currentVersion: 7 }, annotations: [] });
   assert.equal(view.stale, false);

@@ -17,6 +17,7 @@ import { writeFile } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 
 import { buildAnnotations } from '../src/core/analyze.js';
+import { calibrate } from '../src/core/calibrate.js';
 import { parseCandidates } from '../src/core/extract.js';
 import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../src/core/prompt.js';
 import { segmentText } from '../src/core/spans.js';
@@ -76,7 +77,7 @@ for (const [index, batch] of batches.entries()) {
 }
 
 const elapsed = Date.now() - startedAt;
-const { annotations, dropped } = buildAnnotations({
+const { annotations: proposed, dropped } = buildAnnotations({
   documentId: 'live-check',
   versionNumber: 1,
   text,
@@ -86,6 +87,10 @@ const { annotations, dropped } = buildAnnotations({
   authorSource: 'version_history',
   createdAt: new Date(),
 });
+
+// Measure what production would publish, not what the model proposed: the floor, the merge and
+// the cap are part of the pipeline now, and a comparison that skips them flatters the model.
+const { kept: annotations, suppressed } = calibrate({ annotations: proposed });
 
 if (outPath) {
   await writeFile(
@@ -110,6 +115,12 @@ if (outPath) {
           confidence,
           status,
         })),
+        proposed: proposed.length,
+        suppressed: {
+          lowConfidence: suppressed.lowConfidence,
+          overlapping: suppressed.overlapping,
+          overCap: suppressed.overCap,
+        },
         dropped: [...malformed, ...dropped].map((entry) => entry.reason),
       },
       null,
@@ -122,7 +133,7 @@ console.log(`prompt     ${promptVersion}`);
 console.log(`model      ${model ?? '(none)'}`);
 console.log(`segments   ${segments.length} of ${allSegments.length} in ${batches.length} batch(es), ${failures} failed`);
 console.log(`tokens     in ${tokensIn} / out ${tokensOut} in ${(elapsed / 1000).toFixed(1)}s`);
-console.log(`candidates ${candidates.length} parsed, ${annotations.length} kept\n`);
+console.log(`candidates ${candidates.length} parsed, ${annotations.length} kept, suppressed ${suppressed.overlapping} merged/${suppressed.lowConfidence} low/${suppressed.overCap} capped\n`);
 
 for (const annotation of annotations) {
   console.log(

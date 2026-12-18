@@ -510,10 +510,18 @@ precision; the cap and floor are configurable per space.
 
 **Effort.** 0.5–1 day, iterative.
 
-**Landed.** `core/calibrate.js` (floor 0.45, overlap merge, cap 8), `core/analysis-settings.js`
-(config keys, per-space override), prompt v3, `suppressed` counts in the result and the log line, and
-retirement with `reason: 'suppressed_by_calibration'`. 164 unit + 24 integration tests green. The
-remaining work is tuning against real output, which needs the index and a live space.
+**Landed.** `core/calibrate.js` (merge, floor 0.70, cap 12), `core/analysis-settings.js` (config
+keys, per-space override), prompt v3, `suppressed` counts in the result and the log line, retirement
+with `reason: 'suppressed_by_calibration'`. 166 unit + 24 integration tests green.
+
+**Measured, not assumed.** Live v3 runs over the five corpus documents: floor 0.70 costs no golden
+finding, 0.85 loses three. The cap was 8 and dropped a real action item; 12 keeps it. v3 did not cut
+the count on a six-sentence page (6 before, 6 after) — it fixed the **ranking**: v2 marked everything
+high at 0.88–0.98, v3 spreads 0.60–0.95 across critical/high/medium.
+
+**Remaining lever for volume.** Not the prompt. Either the view shows critical and high by default,
+or a density cap — which must be validated against the golden fixtures first, because a policy page
+with four requirements in six sentences would be cut.
 
 ---
 

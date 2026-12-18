@@ -87,6 +87,43 @@ test('an analyzed page reads back its current-version annotations', async () => 
   assert.equal(view.annotations[0].authorAccountId, '712020:25dd1a4c');
 });
 
+test('the verifier behind a human status is resolved from its verdict event', async () => {
+  const documents = new InMemoryDocumentRepository();
+  const annotations = new InMemoryAnnotationRepository();
+  await documents.upsert(document);
+  await annotations.upsertAnalysis({
+    id: 'a1',
+    documentId: '4063482',
+    versionNumber: 1,
+    category: 'risk',
+    priority: 'high',
+    status: 'inferred',
+    confidence: 0.9,
+    anchorType: 'page-xhtml',
+    blockId: null,
+    spanStart: 0,
+    spanEnd: 10,
+    quoteHash: 'b'.repeat(64),
+    quoteExcerpt: 'the launch',
+    authorAccountId: '712020:author',
+    authorSource: 'version_history',
+    createdAt: new Date('2026-12-17T09:00:00.000Z'),
+    supersededBy: null,
+  });
+  await annotations.recordVerdict('a1', {
+    status: 'verified',
+    actorAccountId: '712020:verifier',
+    at: new Date('2026-12-18T10:00:00.000Z'),
+  });
+
+  const view = await harness({ documents, annotations });
+  assert.equal(view.annotations[0].status, 'verified');
+  assert.deepEqual(view.annotations[0].verdict, {
+    actorAccountId: '712020:verifier',
+    at: '2026-12-18T10:00:00.000Z',
+  });
+});
+
 test('a real database failure is not hidden behind an empty state', async () => {
   const timeout = Object.assign(new Error('QUERY_TIMED_OUT'), { code: 'QUERY_TIMED_OUT' });
 

@@ -26,6 +26,10 @@ const App = () => {
   const [view, setView] = useState(null);
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState(null);
+  // The finding a verdict click is currently saving, and the last verdict failure. Kept
+  // separate from `error` so a failed click does not blank the whole list of findings.
+  const [busyVerdictId, setBusyVerdictId] = useState(null);
+  const [verdictError, setVerdictError] = useState(null);
 
   const load = () =>
     invoke('getAnnotations')
@@ -35,6 +39,24 @@ const App = () => {
   useEffect(() => {
     load();
   }, []);
+
+  // Saves one human verdict, then reloads from SQL so the macro shows exactly what was
+  // persisted — including the verifier recorded in annotation_events — rather than
+  // optimistically flipping local state the server might have rejected.
+  const saveVerdict = async (annotation, status) => {
+    if (busyVerdictId) return;
+    setBusyVerdictId(annotation.id);
+    setVerdictError(null);
+    try {
+      const result = await invoke('verifyAnnotation', { annotationId: annotation.id, status });
+      if (!result?.ok) throw new Error(result?.reason ?? 'unknown');
+      await load();
+    } catch (cause) {
+      setVerdictError(`Could not save "${status}" for this finding: ${cause?.message ?? String(cause)}`);
+    } finally {
+      setBusyVerdictId(null);
+    }
+  };
 
   const requestAnalysis = async () => {
     try {
@@ -102,6 +124,11 @@ const App = () => {
     <Stack space="space.200">
       <Heading level="h3">docwiz — {view.annotations.length} findings</Heading>
       {staleNotice}
+      {verdictError ? (
+        <SectionMessage appearance="error" title="Verdict not saved">
+          <Text>{verdictError}</Text>
+        </SectionMessage>
+      ) : null}
       <Text>
         From version {view.analyzedVersion}. Authorship comes from the page history, never from the model.
       </Text>
@@ -121,6 +148,40 @@ const App = () => {
             ) : (
               <Text>Author not recorded in page history</Text>
             )}
+            {/* The human behind the status, distinct from the author above: a finding the
+                machine flagged and a person confirmed are two different facts. */}
+            {annotation.verdict?.actorAccountId ? (
+              <Inline space="space.100" alignBlock="center">
+                <Text>{annotation.status} by</Text>
+                <User accountId={annotation.verdict.actorAccountId} />
+                {annotation.verdict.at ? <Text>{annotation.verdict.at.slice(0, 10)}</Text> : null}
+              </Inline>
+            ) : null}
+            {/* Verify/reject are the correction path. The button for the verdict already
+                recorded is hidden, so re-clicking cannot mint duplicate audit events;
+                resolved findings are done and offer no verdict buttons in this slice. */}
+            {annotation.status !== 'resolved' ? (
+              <Inline space="space.100">
+                {annotation.status !== 'verified' ? (
+                  <Button
+                    appearance="primary"
+                    onClick={() => saveVerdict(annotation, 'verified')}
+                    isDisabled={busyVerdictId === annotation.id}
+                  >
+                    Verify
+                  </Button>
+                ) : null}
+                {annotation.status !== 'rejected' ? (
+                  <Button
+                    appearance="default"
+                    onClick={() => saveVerdict(annotation, 'rejected')}
+                    isDisabled={busyVerdictId === annotation.id}
+                  >
+                    Reject
+                  </Button>
+                ) : null}
+              </Inline>
+            ) : null}
           </Stack>
         </Box>
       ))}

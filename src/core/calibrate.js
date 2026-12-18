@@ -9,11 +9,20 @@ import { priorityRank } from './taxonomy.js';
  * teaches people to ignore the feature — and at space scale it buries the real findings.
  */
 
-/** Below this the model is guessing, so the finding is not worth storing at all. */
-export const CONFIDENCE_FLOOR = 0.45;
+/**
+ * Same number as `MIN_CONFIDENCE` in analyze.js, deliberately: one threshold for "trust this
+ * without a human" and one for "publish this at all". Measured on the five corpus documents with
+ * v3, 0.70 costs no golden finding and drops the model's own least-confident tail. Above 0.80 the
+ * model's confidences stop separating good from bad and golden findings start disappearing.
+ */
+export const CONFIDENCE_FLOOR = 0.7;
 
-/** Backstop for a model that ignores the prompt. The prompt is the mechanism, not this. */
-export const MAX_FINDINGS_PER_PAGE = 8;
+/**
+ * A backstop for a model that ignores the prompt, not the mechanism — the prompt is. It was 8,
+ * and 8 dropped a real action item from a page the model had 10 candidates for. 12 still bounds a
+ * runaway page without cutting a dense one.
+ */
+export const MAX_FINDINGS_PER_PAGE = 12;
 
 /**
  * @returns {{
@@ -30,8 +39,12 @@ export function calibrate({
 
   const suppressed = { lowConfidence: 0, overlapping: 0, overCap: 0, keys: [] };
 
+  // Merge first: a restatement of a confident finding is a duplicate, not a doubtful one, and
+  // counting it as low confidence would blame the wrong thing.
+  const merged = mergeOverlaps(annotations, suppressed);
+
   const aboveFloor = [];
-  for (const annotation of annotations) {
+  for (const annotation of merged) {
     if (isConfidentEnough(annotation, confidenceFloor)) {
       aboveFloor.push(annotation);
     } else {
@@ -40,8 +53,7 @@ export function calibrate({
     }
   }
 
-  const merged = mergeOverlaps(aboveFloor, suppressed);
-  const kept = applyCap(merged, maxFindings, suppressed);
+  const kept = applyCap(aboveFloor, maxFindings, suppressed);
 
   return { kept: sortForDisplay(kept), suppressed };
 }

@@ -51,7 +51,10 @@ test('two findings on the same sentence collapse into the stronger one', () => {
 });
 
 test('severity decides the merge even when the weaker claim is longer', () => {
+  // The floor is lowered on purpose: this test is about which claim wins the merge, and at the
+  // default floor the winning claim would be dropped afterwards for its confidence.
   const { kept } = calibrate({
+    confidenceFloor: 0.5,
     annotations: [
       finding({ spanStart: 0, spanEnd: 50, category: 'question', priority: 'low', confidence: 0.9 }),
       finding({ spanStart: 10, spanEnd: 20, category: 'risk', priority: 'critical', confidence: 0.6 }),
@@ -143,14 +146,17 @@ const NOISY_CANDIDATES = [
   ['question', 'low', 0.2, 'Onboarding docs for the new ledger are out of date'],
 ];
 
-test('a noisy page of six sentences collapses to the three findings a reviewer would keep', () => {
+test('three claims restated three ways each collapse to three findings', () => {
+  // The mechanism, not a claim about the model: the live model does not usually restate itself,
+  // so this fixture is what proves the merge rule works, not what the model produces.
+
   const annotations = NOISY_CANDIDATES.map(([category, priority, confidence, quote]) => {
     const span = locateQuote(NOISY_PAGE, quote);
     assert.ok(span, `fixture quote missing from the page: ${quote}`);
     return { ...finding({ spanStart: span.start, spanEnd: span.end, category, priority, confidence }), quoteHash: hashQuote(quote) };
   });
 
-  const { kept, suppressed } = calibrate({ annotations });
+  const { kept, suppressed } = calibrate({ annotations, confidenceFloor: 0.45 });
 
   assert.equal(annotations.length, 12);
   assert.equal(kept.length, 3, 'the same three claims, stated three ways each, are three findings');
