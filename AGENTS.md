@@ -311,3 +311,42 @@ Two consequences worth remembering:
   not have a per-day free quota, which is another argument for the D8 choice.
 - The experiment runner lives in `scripts/ab-experiment.js`, not in `/tmp`. The first runner was
   lost when the runtime cleaned `/tmp` mid-experiment.
+
+### A/B result: v2 wins on stability and precision
+
+`npm run ab`, 8 segments, two runs per condition, `deepseek/deepseek-v4.1-flash-1214-free` through
+TokenRouter (OpenRouter's free pool was saturated and the account has no credits):
+
+| prompt | batch | kept | overlap |
+|---|---|---|---|
+| v1 | 0 | 5, 11 | 45% |
+| v1 | 1 | 11, 12 | 77% |
+| v2 | 0 | 4, 4 | 100% |
+| v2 | 1 | 6, 8 | 56% |
+| v2 | 4 | 5, 5 | 100% |
+
+The number that matters is not in the table: re-running v1 at batch 0 gave **7 items and then 0**.
+v2 never returned zero on a document that plainly contains risks. Overlap percentages hide that,
+because a zero-item run has nothing to disagree about.
+
+Qualitatively, v1 kept "Commit the ADR to your git repo" and the `.claude/skills/` setup line; v2
+dropped both and kept the due-diligence risk plus the two ADR requirements.
+
+Caveats: n=2 per condition, and counts move between sessions — v2 batch 0 gave 4, 4 in the matrix
+and 3, 3 when re-run for inspection. The direction is established; the magnitudes are indicative.
+
+**Conclusion: v2 with the whole document (batch 0) is the default.** Per-segment batching made v2
+worse (56%), so the completeness instruction does the work that batching was compensating for.
+
+### Providers
+
+`.env` decides the provider; the script defaults to OpenRouter only when nothing is set.
+
+| Provider | Model | Note |
+|---|---|---|
+| TokenRouter | `deepseek/deepseek-v4.1-flash-1214-free` | fast (2.7s for 2 segments) and cheap on tokens |
+| TokenRouter | `z-ai/glm-5.3-flash-free` | same job took 47.6s and 4x the output tokens |
+| OpenRouter | `z-ai/glm-5.3:free` | free pool rate-limits hard; no credits on the account |
+
+TokenRouter's `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` answers 403
+`insufficient_user_quota` despite the name.
