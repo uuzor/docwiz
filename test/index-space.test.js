@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { EXCLUDED_SPACES_KEY } from '../src/core/corpus.js';
-import { indexSpace, cursorKey } from '../src/core/use-cases/index-space.js';
+import { indexSpace, cursorKey, retireVanishedDocuments } from '../src/core/use-cases/index-space.js';
 import { storageToText } from '../src/infrastructure/confluence/storage-text.js';
 import { DocumentSource } from '../src/ports/content-port.js';
 import {
@@ -23,7 +23,7 @@ const AUTHOR = { accountId: '712020:author', displayName: 'Dana Okafor' };
 class PagingSource extends DocumentSource {
   constructor({ pages = 5, pageSize = 2, failOn = [] } = {}) {
     super();
-    this.total = pages;
+    this.ids = Array.from({ length: pages }, (_, index) => `page-${index + 1}`);
     this.pageSize = pageSize;
     this.failOn = new Set(failOn);
     this.listCalls = [];
@@ -33,23 +33,25 @@ class PagingSource extends DocumentSource {
   async listDocuments(spaceKey, cursor = null) {
     this.listCalls.push(cursor);
     const start = cursor ? Number(cursor) : 0;
-    const end = Math.min(start + this.pageSize, this.total);
+    const end = Math.min(start + this.pageSize, this.ids.length);
 
     return {
-      items: Array.from({ length: end - start }, (_, index) => {
-        const ordinal = start + index;
-        return {
-          documentId: `page-${ordinal + 1}`,
-          sourceKind: 'page',
-          spaceKey,
-          spaceId: '4063244',
-          title: `Page ${ordinal + 1}`,
-          version: 1,
-          updatedAt: NOW.toISOString(),
-        };
-      }),
-      nextCursor: end < this.total ? String(end) : null,
+      items: this.ids.slice(start, end).map((documentId) => ({
+        documentId,
+        sourceKind: 'page',
+        spaceKey,
+        spaceId: '4063244',
+        title: `Page ${documentId}`,
+        version: 1,
+        updatedAt: NOW.toISOString(),
+      })),
+      nextCursor: end < this.ids.length ? String(end) : null,
     };
+  }
+
+  /** Deletes a page the way Confluence would: it simply stops appearing in the listing. */
+  remove(documentId) {
+    this.ids = this.ids.filter((id) => id !== documentId);
   }
 
   async fetchDocument(documentId) {
@@ -224,4 +226,95 @@ test('one unreadable page does not stop the crawl, and the run is reported as pa
   assert.equal(space.lastRunState, 'partial');
   assert.equal(space.lastError, '1 page(s) failed');
   assert.ok(!(await h.config.get(cursorKey('solenym'))), 'the cursor is cleared so the failure is retried');
+});
+
+test('a page that vanished from the listing is marked trashed, not left to be cited', async () => {
+  const h = harness({ source: new PagingSource({ pages: 5 }) });
+  await h.run();
+
+  h.source.remove('page-3');
+  const result = await h.run();
+
+  assert.equal(result.retired, 1);
+  assert.equal((await h.documents.findById('page-3')).indexState, 'trashed');
+
+  const active = await h.documents.listBySpace('solenym');
+  assert.deepEqual(active.map((row) => row.documentId).sort(), ['page-1', 'page-2', 'page-4', 'page-5']);
+  assert.equal((await h.spaces.get('solenym')).documentsIndexed, 4, 'the count is pages in the corpus, not pages seen');
+});
+
+test('a resumed run retires nothing, because it has not seen the rest of the space', async () => {
+  const h = harness({ source: new PagingSource({ pages: 5, pageSize: 2 }) });
+  await h.run();
+
+  // Force the next run to start at the third page of results, as a budget-killed run would.
+  await h.config.set(cursorKey('solenym'), '2');
+  const result = await h.run();
+
+  assert.equal(result.resumed, true);
+  assert.equal(result.retired, 0, 'the pages before the cursor are unseen, not deleted');
+  assert.equal((await h.documents.listBySpace('solenym')).length, 5);
+});
+
+test('a run that lost a page to an error retires nothing', async () => {
+  const source = new PagingSource({ pages: 3, pageSize: 1, failOn: ['page-2'] });
+  const h = harness({ source });
+  await h.run();
+  assert.equal((await h.documents.listBySpace('solenym')).length, 2);
+
+  const result = await h.run();
+
+  assert.equal(result.complete, false);
+  assert.equal(result.retired, 0, 'a page we failed to read is not a page that was deleted');
+});
+
+test('a restored page is indexed again and leaves the trashed state', async () => {
+  const h = harness({ source: new PagingSource({ pages: 2 }) });
+  await h.run();
+
+  h.source.remove('page-2');
+  await h.run();
+  assert.equal((await h.documents.findById('page-2')).indexState, 'trashed');
+
+  h.source.ids = ['page-1', 'page-2'];
+  const restored = await h.run();
+
+  assert.equal(restored.indexed, 1);
+  assert.equal((await h.documents.findById('page-2')).indexState, 'indexed');
+  assert.equal((await h.corpus.listBlocks('page-2', 1)).length, 2, 'and its blocks are back');
+});
+
+test('retirement pages through the whole space, not just the first page of ids', async () => {
+  const h = harness({ source: new PagingSource({ pages: 5 }) });
+  await h.run();
+
+  const retired = await retireVanishedDocuments({
+    spaceKey: 'solenym',
+    seen: new Set(['page-1', 'page-5']),
+    documentRepository: h.documents,
+    now: NOW,
+    pageSize: 2,
+  });
+
+  assert.equal(retired, 3);
+  assert.deepEqual((await h.documents.listBySpace('solenym')).map((row) => row.documentId), ['page-1', 'page-5']);
+  assert.equal((await h.documents.listBySpace('solenym', { state: 'trashed' })).length, 3);
+});
+
+test('an empty listing retires nothing, because it is also what a broken listing looks like', async () => {
+  const h = harness({ source: new PagingSource({ pages: 3 }) });
+  await h.run();
+
+  const broken = {
+    listDocuments: async () => ({ items: [], nextCursor: null }),
+    fetchDocument: async () => {
+      throw new Error('should not be called');
+    },
+    extractText: () => '',
+  };
+  const result = await h.run({ source: broken });
+
+  assert.equal(result.complete, true);
+  assert.equal(result.retired, 0);
+  assert.equal((await h.documents.listBySpace('solenym')).length, 3, 'a glitch must not wipe the corpus');
 });

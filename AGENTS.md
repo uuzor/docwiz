@@ -661,8 +661,9 @@ That leaves three jobs no event can do, which is all the daily schedule is for:
 - **backfill** — pages that existed before the app was installed never fire a `created` event;
 - **dropped deliveries** — Forge retries, then gives up; a missed `updated` would otherwise be
   permanent;
-- **deletions** — nothing subscribes to them yet (see below), so a sweep is the only thing that could
-  ever notice.
+- **deletions** — Confluence's delete and trash events require `write:confluence-content`, so a
+  read-only app cannot subscribe to them. A sweep that notices the page is gone is the only option
+  (see below).
 
 A sweep of a settled space is cheap: unchanged pages are skipped by version without fetching a body,
 so it is a listing and nothing else.
@@ -715,13 +716,39 @@ the first thing to try if a real space proves too slow.
   writes it the daily trigger logs `no_spaces_configured` and does nothing. Indexing every space on
   a site by default would be a surprise nobody asked for. Note what this means today: an edit *is*
   indexed (the analysis path writes it), but a space that was never backfilled has nothing to update.
-- **Deletions are not handled.** The manifest subscribes to `created` and `updated` only, so a page
-  deleted, trashed or archived leaves its blocks and links behind, and W10 would keep citing them.
-  The sweep cannot fix this either — it never sees the page. This needs the delete/trash events plus
-  a retirement path, and it is the largest correctness hole in the corpus layer.
-- No retention: blocks accumulate per version. The privacy call (store block text in the tenant) is
-  settled, but per-space retention is still to build.
+- No retention: blocks accumulate per version, including for trashed pages. The privacy call (store
+  block text in the tenant) is settled, but per-space retention is still to build.
 - Nothing reads the corpus yet. W10 is the first consumer.
+
+### Deletions, and why they are the sweep's job
+
+The manifest cannot subscribe to `avi:confluence:deleted:page` or `trashed:page`: both require
+`write:confluence-content` (verified 2026-12-17, see the Forge facts above), and a document
+intelligence app that asks for write access to every page is a different product with a different
+security review. So deletion is inferred instead of announced:
+
+1. A page that no longer appears in the space listing is marked `trashed` — a soft delete. Its
+   blocks and version rows stay, because they are history and because a restored page is re-indexed
+   by the next event and simply leaves the state.
+2. `listBySpace` hides trashed rows by default (`includeTrashed` is for the sweep itself), so nothing
+   downstream can cite a page that no longer exists.
+3. Restoring is automatic: `indexDocument` skips only `indexed` rows, so a trashed page is fetched and
+   re-indexed, and `writeIndexedVersion`'s upsert takes it out of `trashed`.
+
+The inference is only sound when the run that produced it saw the whole space, so
+`retireVanishedDocuments` runs only when **all three** hold:
+
+- the run started at the head of the listing (a resumed run has seen only the tail, and retiring
+  what it did not reach would soft-delete most of a space on every long crawl — silent, and it
+  destroys citations);
+- the run finished with no page failures (a page we could not read is not a page that was deleted);
+- at least one page was listed (an empty listing is also what a broken or unauthorised listing looks
+  like, and acting on it would wipe the corpus).
+
+**Known limit.** A space too large to crawl in one invocation never satisfies the first condition, so
+its deletions are never detected. The fix is to split the sweep into a cheap listing pass (ids and
+versions only, no bodies) and a resumable indexing pass; the listing pass is ~1 request per 50 pages
+and can always finish, which would also make retirement exact rather than best-effort.
 
 ## Token budget gate — deploy smoke test (pending)
 

@@ -9,6 +9,11 @@ import { indexDocument } from './index-document.js';
  *
  * Zero model calls. Indexing a space costs storage and time, never credits — analysis is the stage
  * that spends, and it runs later on the blocks this writes.
+ *
+ * It is also the only thing that can notice a page is gone. Confluence's deleted and trashed events
+ * require `write:confluence-content` (see AGENTS.md), so a read-only app cannot subscribe to them;
+ * a page that vanishes from the listing is the only evidence available. That evidence is only
+ * trustworthy after a run that saw the whole space, which is what `retireVanishedDocuments` guards.
  */
 
 /** Leaves headroom under the 900 s invocation cap for the final writes. */
@@ -19,6 +24,36 @@ export const DEFAULT_STALE_AFTER_MS = 30 * 60 * 1000;
 
 export function cursorKey(spaceKey) {
   return `index.cursor:${spaceKey}`;
+}
+
+/**
+ * Marks documents that the run did not see as `trashed`.
+ *
+ * Only call this after a run that started from the beginning of the listing and finished without
+ * failures. A resumed run has seen only the tail of the space, and retiring everything it did not
+ * see would soft-delete most of the space on every long crawl — the worst possible failure, because
+ * it is silent and it destroys citations.
+ */
+export async function retireVanishedDocuments({ spaceKey, seen, documentRepository, now, pageSize = 500 }) {
+  assertInstant(now, 'retireVanishedDocuments now');
+  let after = '';
+  let retired = 0;
+
+  for (;;) {
+    const ids = await documentRepository.listDocumentIds(spaceKey, { after, limit: pageSize });
+    if (ids.length === 0) break;
+
+    for (const documentId of ids) {
+      if (seen.has(documentId)) continue;
+      await documentRepository.markTrashed(documentId, { at: now });
+      retired += 1;
+    }
+
+    if (ids.length < pageSize) break;
+    after = ids[ids.length - 1];
+  }
+
+  return retired;
 }
 
 export async function indexSpace({
@@ -41,12 +76,20 @@ export async function indexSpace({
     return { spaceKey, claimed: false, reason: 'space_excluded', indexed: 0, skipped: 0, failed: 0, complete: false };
   }
 
-  const claim = await spaceRepository.claimRun({ spaceKey, at: now, staleAfterMs });
+  // Resolve the numeric space id when the source can: the claim insert is the only
+  // writer of spaces.space_id, and falling back to the key would store a key where
+  // an id belongs. Sources without the method (fixtures) keep the old fallback.
+  const spaceId = typeof source?.resolveSpaceId === 'function' ? await source.resolveSpaceId(spaceKey) : null;
+  const claim = await spaceRepository.claimRun({ spaceKey, spaceId, at: now, staleAfterMs });
   if (!claim.claimed) {
     return { spaceKey, claimed: false, reason: claim.reason, indexed: 0, skipped: 0, failed: 0, complete: false };
   }
 
   let cursor = configRepository ? await configRepository.get(cursorKey(spaceKey)) : null;
+  // A run that starts at the head of the listing can speak for the whole space; one that resumes
+  // cannot, and must not retire anything (see retireVanishedDocuments).
+  const startedFromBeginning = !cursor;
+  const seen = new Set();
   const counts = { indexed: 0, skipped: 0, failed: 0, blocks: 0, links: 0 };
   const failures = [];
   const startedAt = clock();
@@ -62,6 +105,7 @@ export async function indexSpace({
       }
 
       for (const ref of items) {
+        seen.add(ref.documentId);
         try {
           const result = await indexDocument({ ref, source, documentRepository, corpusRepository, now });
           if (result.skipped) counts.skipped += 1;
@@ -108,6 +152,25 @@ export async function indexSpace({
 
   if (finished && configRepository) await configRepository.set(cursorKey(spaceKey), '', now);
 
+  let retired = 0;
+  // An empty listing is not evidence of an empty space: it is also what a broken or unauthorised
+  // listing looks like, and acting on it would soft-delete every citation in the space. Retirement
+  // needs at least one page seen to prove the listing works.
+  if (finished && startedFromBeginning && seen.size > 0) {
+    retired = await retireVanishedDocuments({ spaceKey, seen, documentRepository, now });
+  }
+
+  // `documents_indexed` is what the admin screen shows, so it has to be the number of pages the
+  // corpus actually holds — not a running total that grows with every run and counts retired pages.
+  if (finished) {
+    const byState = await documentRepository.countByState(spaceKey);
+    await spaceRepository.progress({
+      spaceKey,
+      documentsIndexed: (byState.indexed ?? 0) + (byState.stale ?? 0),
+      at: now,
+    });
+  }
+
   return {
     spaceKey,
     claimed: true,
@@ -121,6 +184,8 @@ export async function indexSpace({
     // index is still missing something.
     complete: finished,
     cursor,
+    // Pages that vanished from the listing and were marked trashed by this run.
+    retired,
     failures: failures.slice(0, 5),
   };
 }

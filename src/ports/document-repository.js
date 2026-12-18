@@ -18,13 +18,13 @@
  * @property {number|null} analyzedVersion
  * @property {string|null} contentHash
  * @property {string|null} snapshotRef
- * @property {'pending'|'indexed'|'stale'|'trashed'} indexState
+ * @property {'pending'|'indexing'|'indexed'|'stale'|'trashed'} indexState
  * @property {Date|null} indexedAt
  * @property {Date|null} lastAnalyzedAt
  * @property {Date} updatedAt
  */
 
-export const INDEX_STATES = Object.freeze(['pending', 'indexed', 'stale', 'trashed']);
+export const INDEX_STATES = Object.freeze(['pending', 'indexing', 'indexed', 'stale', 'trashed']);
 
 export class DocumentRepository {
   /** Idempotent: safe to repeat, which matters because a timed-out write may still commit. */
@@ -37,9 +37,19 @@ export class DocumentRepository {
     throw new Error('findById not implemented');
   }
 
-  /** @returns {Promise<Document[]>} */
+  /** @returns {Promise<Document[]>} Trashed rows are excluded unless `includeTrashed`. */
   async listBySpace(_spaceKey, _options = {}) {
     throw new Error('listBySpace not implemented');
+  }
+
+  /**
+   * Ids only, keyset-paged by `after`. The sweep diffs this against what it saw to find pages that
+   * vanished, and ids are all that diff needs — no blocks, no titles.
+   *
+   * @returns {Promise<string[]>} sorted ascending, at most `limit`
+   */
+  async listDocumentIds(_spaceKey, _options = {}) {
+    throw new Error('listDocumentIds not implemented');
   }
 
   /** `at` is required: the same retried write must record the same instant. */
@@ -60,6 +70,14 @@ export class DocumentRepository {
     throw new Error('markStale not implemented');
   }
 
+  /**
+   * The page is gone from the space listing. A soft delete: the rows stay, because the blocks are
+   * history and a restored page is re-indexed by the next event, but readers must not cite it.
+   */
+  async markTrashed(_documentId, _details) {
+    throw new Error('markTrashed not implemented');
+  }
+
   /** @returns {Promise<Record<string, number>>} counts keyed by index state */
   async countByState(_spaceKey) {
     throw new Error('countByState not implemented');
@@ -74,6 +92,8 @@ export function assertDocumentRepository(repository) {
     'markIndexed',
     'markAnalyzed',
     'markStale',
+    'markTrashed',
+    'listDocumentIds',
     'countByState',
   ];
   const missing = required.filter((method) => typeof repository?.[method] !== 'function');

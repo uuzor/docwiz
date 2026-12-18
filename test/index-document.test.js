@@ -133,8 +133,15 @@ test('a version bump with identical text keeps the blocks and moves the marker',
 
   assert.equal(result.skipped, true);
   assert.equal(result.reason, 'same_content');
+  assert.equal(result.blocks, 3, 'the rows are rewritten under the new version, not just the marker moved');
   assert.equal((await h.documents.findById('8200005')).currentVersion, 4, 'the page is now at 4');
-  assert.equal((await h.corpus.listBlocks('8200005', 3)).length, 3, 'the blocks are still the v3 text');
+  assert.equal((await h.corpus.listBlocks('8200005', 4)).length, 3, 'the current version has its own blocks');
+  assert.equal((await h.corpus.listBlocks('8200005', 3)).length, 3, 'the old version rows remain as history');
+  assert.deepEqual(
+    (await h.corpus.listVersions('8200005')).map((row) => row.versionNumber),
+    [4, 3],
+    'the new version gets a history row under its own number',
+  );
 });
 
 test('a version whose author is unknown is indexed without inventing one', async () => {

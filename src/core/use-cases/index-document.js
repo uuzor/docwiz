@@ -95,8 +95,11 @@ export async function writeIndexedVersion({ documentId, snapshot, text, document
  * Fetches one page and indexes it. Two skips keep a repeated crawl cheap, and both are safe because
  * `indexed` means the blocks for `current_version` were written:
  * - the page's version is the one already indexed, so its body is never fetched;
- * - the version moved but the text hashes the same (a label or a permission change), so the blocks
- *   are kept and only the version marker moves.
+ * - the version moved but the text hashes the same (a label or a permission change), so the
+ *   marker moves — but the rows are still rewritten under the new version below, because the
+ *   hash covers extracted text only: a storage body whose links were retargeted hashes the
+ *   same while pointing somewhere else, and blocks are keyed by version, so leaving them
+ *   under the old number would strand the current version with no corpus rows of its own.
  */
 export async function indexDocument({ ref, source, documentRepository, corpusRepository, now }) {
   if (!ref?.documentId) throw new TypeError('indexDocument needs a document ref');
@@ -111,8 +114,19 @@ export async function indexDocument({ ref, source, documentRepository, corpusRep
   const text = source.extractText(snapshot);
 
   if (existing?.indexState === 'indexed' && existing.contentHash === createHash('sha256').update(text).digest('hex')) {
-    await documentRepository.markIndexed(ref.documentId, { version: snapshot.ref.version, contentHash: existing.contentHash, at: now });
-    return { documentId: ref.documentId, version: snapshot.ref.version, skipped: true, reason: 'same_content', blocks: 0, links: 0 };
+    // Same text, new version: rewrite under the new version number (see header). The body
+    // was already fetched to learn the hash, so this costs writes only, no extra request.
+    // Rows under the old version stay in place as history.
+    const written = await writeIndexedVersion({
+      documentId: ref.documentId,
+      snapshot,
+      text,
+      documentRepository,
+      corpusRepository,
+      now,
+      existing,
+    });
+    return { ...written, skipped: true, reason: 'same_content' };
   }
 
   return writeIndexedVersion({ documentId: ref.documentId, snapshot, text, documentRepository, corpusRepository, now, existing });

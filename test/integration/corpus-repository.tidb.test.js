@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';
 
 import { MIGRATIONS } from '../../src/infrastructure/storage/sql/ddl.js';
 import { MAX_BLOCK_TEXT, SqlCorpusRepository } from '../../src/infrastructure/storage/sql/repositories/corpus-repository.js';
+import { SqlDocumentRepository } from '../../src/infrastructure/storage/sql/repositories/document-repository.js';
 import { SqlSpaceRepository } from '../../src/infrastructure/storage/sql/repositories/space-repository.js';
 import { connect } from '../support/forge-sql-client.js';
 
@@ -26,6 +27,8 @@ before(async () => {
 
   const { pool, client } = await connect(SQL_URL, { database: 'docwiz_it_corpus' });
   state.pool = pool;
+  state.client = client;
+  state.documents = new SqlDocumentRepository({ client });
   state.corpus = new SqlCorpusRepository({ client });
   state.spaces = new SqlSpaceRepository({ client });
 
@@ -162,6 +165,23 @@ test('a dead run is claimable again, and it resumes with the count it had', { sk
   assert.equal(resumed.documentsIndexed, 7);
 });
 
+test('two concurrent claims on a settled space: exactly one wins', { skip }, async () => {
+  // Regression: the claim used to be an unconditional UPDATE verified by a
+  // second-precision timestamp read-back, so two claimants in the same second
+  // both believed they had won (reproduced 29/30 trials before the token fix).
+  await state.spaces.finish({ spaceKey: 'solenym', at: AT, state: 'complete' });
+  const at = new Date(AT.getTime() + 2 * 60 * 60 * 1000);
+  const tokens = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'];
+
+  const results = await Promise.all(
+    tokens.map((claimToken) => state.spaces.claimRun({ spaceKey: 'solenym', at, staleAfterMs: 30 * 60 * 1000, claimToken })),
+  );
+
+  assert.equal(results.filter((result) => result.claimed).length, 1, 'exactly one claimant owns the run');
+  const winner = results.find((result) => result.claimed);
+  assert.equal((await state.spaces.get('solenym')).claimToken, winner.claimToken);
+});
+
 test('progress stores an absolute count and completion records the full run', { skip }, async () => {
   await state.spaces.progress({ spaceKey: 'solenym', documentsIndexed: 42, at: AT });
   assert.equal((await state.spaces.get('solenym')).documentsIndexed, 42);
@@ -180,4 +200,34 @@ test('a partial run keeps the last full run it had', { skip }, async () => {
   assert.equal(space.lastRunState, 'partial');
   assert.equal(space.lastError, '1 page(s) failed');
   assert.equal(space.lastFullRun.getTime(), AT.getTime(), 'a partial run is not a full one');
+});
+
+test('a trashed document leaves the space listing but keeps its blocks', { skip }, async () => {
+  const documents = state.documents;
+
+  await documents.upsert({ documentId: '9001', sourceKind: 'page', spaceKey: 'retire', spaceId: '1', title: 'A', currentVersion: 1, indexState: 'indexed', updatedAt: AT });
+  await documents.upsert({ documentId: '9002', sourceKind: 'page', spaceKey: 'retire', spaceId: '1', title: 'B', currentVersion: 1, indexState: 'indexed', updatedAt: AT });
+  await state.corpus.replaceDocumentVersion({ documentId: '9002', versionNumber: 1, blocks: [block('b1', 0, 'Text that must survive')], links: [] });
+
+  await documents.markTrashed('9002', { at: AT });
+
+  assert.deepEqual((await documents.listBySpace('retire')).map((row) => row.documentId), ['9001']);
+  assert.deepEqual((await documents.listBySpace('retire', { includeTrashed: true })).map((row) => row.documentId), ['9001', '9002']);
+  assert.equal((await state.corpus.listBlocks('9002', 1)).length, 1, 'a soft delete keeps the history');
+  assert.deepEqual(await documents.countByState('retire'), { indexed: 1, trashed: 1 });
+});
+
+test('listDocumentIds pages by key so the sweep can diff a large space', { skip }, async () => {
+  const documents = state.documents;
+
+  for (const id of ['9101', '9102', '9103', '9104', '9105']) {
+    await documents.upsert({ documentId: id, sourceKind: 'page', spaceKey: 'sweep', spaceId: '1', title: id, currentVersion: 1, indexState: 'indexed', updatedAt: AT });
+  }
+
+  const first = await documents.listDocumentIds('sweep', { limit: 2 });
+  const second = await documents.listDocumentIds('sweep', { after: first[first.length - 1], limit: 2 });
+  const third = await documents.listDocumentIds('sweep', { after: second[second.length - 1], limit: 2 });
+
+  assert.deepEqual([...first, ...second, ...third], ['9101', '9102', '9103', '9104', '9105']);
+  assert.deepEqual(await documents.listDocumentIds('sweep', { after: '9105' }), []);
 });

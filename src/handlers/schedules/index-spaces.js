@@ -61,6 +61,7 @@ export async function handler(event = {}) {
           skipped: result.skipped,
           failed: result.failed,
           complete: result.complete,
+          retired: result.retired ?? 0,
           reason: result.reason ?? null,
         }),
       );

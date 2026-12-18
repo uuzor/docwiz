@@ -353,6 +353,13 @@ lines and the extractor emits single newlines), so blocks split on newlines inst
 used to write `index_state='indexed'`, which made the state mean "analysed"; it no longer writes it,
 and `stale` is now set by the event path so the crawl knows what to pick up.
 
+**Deletions.** Confluence's delete and trash events need `write:confluence-content`, so a read-only
+app cannot hear about them; the sweep infers them instead. A page missing from a listing that saw the
+whole space, with no failures and at least one page present, is marked `trashed` — soft, so the
+history survives and a restore re-indexes it. `listBySpace` hides trashed rows by default. Known
+limit: a space too large to crawl in one invocation never satisfies "saw the whole space", so its
+deletions are not detected until the sweep is split into a listing pass and an indexing pass.
+
 **Still open.** The admin surface (W11) is what writes `index.spaces`; until then the trigger logs
 `no_spaces_configured`. No retention policy yet. The corpus has no structural links, so W10 needs
 title-mention resolution in text.

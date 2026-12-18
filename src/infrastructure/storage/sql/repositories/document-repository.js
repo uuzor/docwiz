@@ -51,12 +51,19 @@ export const SELECT_DOCUMENT = `SELECT ${COLUMN_LIST} FROM documents WHERE docum
 
 const SELECT_BY_SPACE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? ORDER BY document_id`;
 
+// A trashed page is not part of the space any more, and returning it to callers that assume a
+// listing is "the space" is how a deleted page ends up cited. Only the sweep asks for them.
+const SELECT_BY_SPACE_ACTIVE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state <> 'trashed' ORDER BY document_id`;
+
+const SELECT_IDS_AFTER = `SELECT document_id FROM documents WHERE space_key = ? AND document_id > ? ORDER BY document_id`;
+
 const SELECT_BY_SPACE_STATE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state = ? ORDER BY document_id`;
 
 export const MARK_INDEXED = `UPDATE documents SET index_state = ?, indexed_at = ?, content_hash = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
 
 export const MARK_ANALYZED = `UPDATE documents SET analyzed_version = ?, last_analyzed_at = ?, updated_at = ? WHERE document_id = ?`;
 
+export const MARK_TRASHED = `UPDATE documents SET index_state = ?, updated_at = ? WHERE document_id = ?`;
 export const MARK_STALE = `UPDATE documents SET index_state = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
 export const COUNT_BY_STATE = `SELECT index_state, COUNT(*) AS total FROM documents WHERE space_key = ? GROUP BY index_state`;
 
@@ -144,12 +151,19 @@ export class SqlDocumentRepository extends DocumentRepository {
     return rows.length === 0 ? null : toDocument(rows[0]);
   }
 
-  async listBySpace(spaceKey, { state = null, limit = 200 } = {}) {
+  async listBySpace(spaceKey, { state = null, includeTrashed = false, limit = 200 } = {}) {
     const bounded = limitClause(limit, { fallback: 200, max: MAX_LIMIT });
-    const rows = state
-      ? await this.run(`${SELECT_BY_SPACE_STATE} ${bounded}`, [spaceKey, state])
-      : await this.run(`${SELECT_BY_SPACE} ${bounded}`, [spaceKey]);
-    return rows.map(toDocument);
+    if (state) {
+      return (await this.run(`${SELECT_BY_SPACE_STATE} ${bounded}`, [spaceKey, state])).map(toDocument);
+    }
+    const query = includeTrashed ? SELECT_BY_SPACE : SELECT_BY_SPACE_ACTIVE;
+    return (await this.run(`${query} ${bounded}`, [spaceKey])).map(toDocument);
+  }
+
+  async listDocumentIds(spaceKey, { after = '', limit = 500 } = {}) {
+    const bounded = limitClause(limit, { fallback: 500, max: MAX_LIMIT });
+    const rows = await this.run(`${SELECT_IDS_AFTER} ${bounded}`, [spaceKey, String(after ?? '')]);
+    return rows.map((row) => String(row.document_id));
   }
 
   async markIndexed(documentId, { version, contentHash = null, at }) {
@@ -160,6 +174,11 @@ export class SqlDocumentRepository extends DocumentRepository {
   async markAnalyzed(documentId, { version, at }) {
     const stamp = formatDbTimestamp(assertInstant(at, 'markAnalyzed at'));
     await this.run(MARK_ANALYZED, [version, stamp, stamp, documentId]);
+  }
+
+  async markTrashed(documentId, { at }) {
+    const stamp = formatDbTimestamp(assertInstant(at, 'markTrashed at'));
+    await this.run(MARK_TRASHED, ['trashed', stamp, documentId]);
   }
 
   async markStale(documentId, { version, at }) {

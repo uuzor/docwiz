@@ -2,6 +2,7 @@ import { sql as defaultSql } from '@forge/sql';
 
 import { CorpusRepository } from '../../../../ports/corpus-repository.js';
 import { isDuplicateKeyError, formatDbTimestamp, parseDbTimestamp, toInteger } from '../mappers.js';
+import { limitClause } from '../limit.js';
 import { assertInstant } from '../../../../core/instant.js';
 
 /**
@@ -52,15 +53,21 @@ export const MAX_BLOCK_TEXT = 4000;
 
 export const INSERT_BLOCK = `INSERT INTO document_blocks (${BLOCK_COLUMNS.join(', ')}) VALUES (${BLOCK_COLUMNS.map(() => '?').join(', ')})`;
 export const DELETE_BLOCKS = `DELETE FROM document_blocks WHERE document_id = ? AND version_number = ?`;
-export const SELECT_BLOCKS = `SELECT ${BLOCK_COLUMNS.join(', ')} FROM document_blocks WHERE document_id = ? AND version_number = ? ORDER BY ordinal LIMIT ?`;
+// Forge rejects a placeholder in LIMIT (ERROR 1210), so the bound is inlined as a
+// clamped integer at call time (see ../limit.js). The exported statements carry the
+// fallback bound so the schema-consistency parser still sees a bounded SELECT.
+const SELECT_BLOCKS_BASE = `SELECT ${BLOCK_COLUMNS.join(', ')} FROM document_blocks WHERE document_id = ? AND version_number = ? ORDER BY ordinal`;
+export const SELECT_BLOCKS = `${SELECT_BLOCKS_BASE} LIMIT 200`;
 
 export const INSERT_LINK = `INSERT INTO document_links (${LINK_COLUMNS.join(', ')}) VALUES (${LINK_COLUMNS.map(() => '?').join(', ')})`;
 export const DELETE_LINKS = `DELETE FROM document_links WHERE document_id = ? AND version_number = ?`;
-export const SELECT_LINKS = `SELECT ${LINK_COLUMNS.join(', ')} FROM document_links WHERE document_id = ? AND version_number = ? LIMIT ?`;
+const SELECT_LINKS_BASE = `SELECT ${LINK_COLUMNS.join(', ')} FROM document_links WHERE document_id = ? AND version_number = ?`;
+export const SELECT_LINKS = `${SELECT_LINKS_BASE} LIMIT 200`;
 
 export const INSERT_VERSION = `INSERT INTO document_versions (${VERSION_COLUMNS.join(', ')}) VALUES (${VERSION_COLUMNS.map(() => '?').join(', ')})`;
 export const UPDATE_VERSION = `UPDATE document_versions SET author_account_id = ?, author_kind = ?, author_source = ?, created_at = ?, message = ?, content_hash = ? WHERE document_id = ? AND version_number = ?`;
-export const SELECT_VERSIONS = `SELECT ${VERSION_COLUMNS.join(', ')} FROM document_versions WHERE document_id = ? ORDER BY version_number DESC LIMIT ?`;
+const SELECT_VERSIONS_BASE = `SELECT ${VERSION_COLUMNS.join(', ')} FROM document_versions WHERE document_id = ? ORDER BY version_number DESC`;
+export const SELECT_VERSIONS = `${SELECT_VERSIONS_BASE} LIMIT 200`;
 
 const MAX_LIMIT = 500;
 
@@ -114,7 +121,10 @@ export class SqlCorpusRepository extends CorpusRepository {
   }
 
   async listBlocks(documentId, versionNumber, { limit = 500 } = {}) {
-    const rows = await this.run(SELECT_BLOCKS, [documentId, versionNumber, bound(limit)]);
+    const rows = await this.run(`${SELECT_BLOCKS_BASE} ${limitClause(limit, { fallback: 200, max: MAX_LIMIT })}`, [
+      documentId,
+      versionNumber,
+    ]);
     return rows.map((row) => ({
       documentId: row.document_id,
       versionNumber: Number(row.version_number),
@@ -131,7 +141,10 @@ export class SqlCorpusRepository extends CorpusRepository {
   }
 
   async listLinks(documentId, versionNumber, { limit = 500 } = {}) {
-    const rows = await this.run(SELECT_LINKS, [documentId, versionNumber, bound(limit)]);
+    const rows = await this.run(`${SELECT_LINKS_BASE} ${limitClause(limit, { fallback: 200, max: MAX_LIMIT })}`, [
+      documentId,
+      versionNumber,
+    ]);
     return rows.map((row) => ({
       documentId: row.document_id,
       versionNumber: Number(row.version_number),
@@ -174,7 +187,9 @@ export class SqlCorpusRepository extends CorpusRepository {
   }
 
   async listVersions(documentId, { limit = 50 } = {}) {
-    const rows = await this.run(SELECT_VERSIONS, [documentId, bound(limit)]);
+    const rows = await this.run(`${SELECT_VERSIONS_BASE} ${limitClause(limit, { fallback: 200, max: MAX_LIMIT })}`, [
+      documentId,
+    ]);
     return rows.map((row) => ({
       documentId: row.document_id,
       versionNumber: Number(row.version_number),
@@ -188,8 +203,3 @@ export class SqlCorpusRepository extends CorpusRepository {
   }
 }
 
-function bound(limit) {
-  const value = Number(limit);
-  if (!Number.isInteger(value) || value < 1) return 200;
-  return Math.min(value, MAX_LIMIT);
-}

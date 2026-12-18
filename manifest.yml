@@ -31,7 +31,7 @@ modules:
     # crawl stays resumable: index-space.js saves its cursor every page of results and the next run
     # continues from there.
     - key: index-spaces
-      function: index-spaces
+      function: index-spaces-handler
       interval: day
   consumer:
     - key: schema-migration-consumer
@@ -67,7 +67,7 @@ modules:
       timeoutSeconds: 900
     - key: page-events-handler
       handler: handlers/triggers/page-events.handler
-    - key: index-spaces
+    - key: index-spaces-handler
       handler: handlers/schedules/index-spaces.handler
       timeoutSeconds: 900
 permissions:

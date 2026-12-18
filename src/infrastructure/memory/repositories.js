@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { startOfUtcDay, windowHourOf } from '../../core/budget.js';
 import { assertInstant } from '../../core/instant.js';
 import { priorityRank } from '../../core/taxonomy.js';
@@ -105,8 +107,20 @@ export class InMemoryDocumentRepository extends DocumentRepository {
     return this.rows.get(documentId) ?? null;
   }
 
-  async listBySpace(spaceKey) {
-    return [...this.rows.values()].filter((row) => row.spaceKey === spaceKey);
+  async listBySpace(spaceKey, { state = null, includeTrashed = false } = {}) {
+    return [...this.rows.values()].filter(
+      (row) =>
+        row.spaceKey === spaceKey &&
+        (state ? row.indexState === state : includeTrashed || row.indexState !== 'trashed'),
+    );
+  }
+
+  async listDocumentIds(spaceKey, { after = '', limit = 500 } = {}) {
+    return [...this.rows.values()]
+      .filter((row) => row.spaceKey === spaceKey && row.documentId > after)
+      .map((row) => row.documentId)
+      .sort()
+      .slice(0, limit);
   }
 
   async markIndexed(documentId, { version, contentHash = null, at }) {
@@ -119,6 +133,12 @@ export class InMemoryDocumentRepository extends DocumentRepository {
     const row = this.rows.get(documentId);
     if (!row) throw new Error(`Unknown document ${documentId}`);
     this.rows.set(documentId, { ...row, analyzedVersion: version, lastAnalyzedAt: at });
+  }
+
+  async markTrashed(documentId, { at }) {
+    const row = this.rows.get(documentId);
+    if (!row) return;
+    this.rows.set(documentId, { ...row, indexState: 'trashed', updatedAt: at });
   }
 
   async markStale(documentId, { version, at }) {
@@ -252,7 +272,7 @@ export class InMemorySpaceRepository extends SpaceRepository {
     return row ? { ...row } : null;
   }
 
-  async claimRun({ spaceKey, spaceId = null, source = 'confluence', at, staleAfterMs }) {
+  async claimRun({ spaceKey, spaceId = null, source = 'confluence', at, staleAfterMs, claimToken = randomUUID() }) {
     const existing = this.rows.get(spaceKey);
 
     if (!existing) {
@@ -262,14 +282,15 @@ export class InMemorySpaceRepository extends SpaceRepository {
         source,
         teamAri: null,
         state: 'indexing',
-        cursorDocumentId: null,
+        cursorDocumentId: claimToken,
+        claimToken,
         documentsIndexed: 0,
         lastFullRun: null,
         lastRunState: 'running',
         lastError: null,
         updatedAt: at,
       });
-      return { claimed: true, resumed: false, documentsIndexed: 0 };
+      return { claimed: true, resumed: false, documentsIndexed: 0, claimToken };
     }
 
     const fresh = existing.lastRunState === 'running' && at.getTime() - existing.updatedAt.getTime() < staleAfterMs;
@@ -282,11 +303,20 @@ export class InMemorySpaceRepository extends SpaceRepository {
       };
     }
 
-    this.rows.set(spaceKey, { ...existing, state: 'indexing', lastRunState: 'running', lastError: null, updatedAt: at });
+    this.rows.set(spaceKey, {
+      ...existing,
+      state: 'indexing',
+      lastRunState: 'running',
+      cursorDocumentId: claimToken,
+      claimToken,
+      lastError: null,
+      updatedAt: at,
+    });
     return {
       claimed: true,
       resumed: existing.documentsIndexed > 0,
       documentsIndexed: existing.documentsIndexed,
+      claimToken,
     };
   }
 
@@ -304,6 +334,8 @@ export class InMemorySpaceRepository extends SpaceRepository {
       state: 'idle',
       lastRunState: state,
       lastError: error,
+      cursorDocumentId: null,
+      claimToken: null,
       lastFullRun: state === 'complete' ? at : existing.lastFullRun,
       updatedAt: at,
     });
