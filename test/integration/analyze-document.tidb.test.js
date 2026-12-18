@@ -89,7 +89,16 @@ test('the use case persists a document and its annotations through Forge SQL', {
   }
 
   const counts = await state.annotations.countByPriority(DOCUMENT_ID);
-  assert.deepEqual(Object.keys(counts), ['high', 'medium']);
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  assert.equal(total, stored.length, 'the counts cover every stored annotation');
+  for (const [priority, count] of Object.entries(counts)) {
+    assert.equal(typeof count, 'number', 'Forge SQL returns strings; the adapter converts them');
+    assert.equal(count, stored.filter((annotation) => annotation.priority === priority).length);
+  }
+
+  // The model proposed "medium" for the deadline; a dated deadline scores high anyway, because
+  // ranking stays in our code and the model is only one input.
+  assert.equal(stored.find((annotation) => annotation.category === 'deadline').priority, 'high');
 });
 
 test('re-running the same analysis converges instead of duplicating', { skip }, async () => {

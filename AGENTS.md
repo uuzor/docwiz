@@ -392,9 +392,24 @@ npm test                        # 99 unit tests
 DOCWIZ_SQL_URL=... npm run test:integration
 ```
 
-`test/integration/analyze-document.tidb.test.js` proves the same rules survive the SQL adapter.
-It skips without `DOCWIZ_SQL_URL`, and this environment has no database server, so the SQL path
-is covered by tests that have not been run here — run them before deploying.
+`test/integration/*.test.js` proves the same rules survive the SQL adapter. Verified locally
+against MariaDB 11.8 on Debian 13 with `npm run test:integration`: **20/20 pass**, including the
+three use-case tests (persist, converge on re-run, retire a vanished finding with an event).
+Production runs TiDB; the DDL and statements are MySQL dialect and TiDB-compatible, but watch the
+first TiDB run for dialect drift.
+
+Local server used for that run:
+
+```bash
+sudo apt-get install -y mariadb-server
+sudo mariadbd --user=mysql --datadir=/var/lib/mysql --port=3306 --bind-address=127.0.0.1 &
+sudo mariadb -e "CREATE USER IF NOT EXISTS 'docwiz'@'%' IDENTIFIED BY 'docwiz'; GRANT ALL ON *.* TO 'docwiz'@'%';"
+# then DOCWIZ_SQL_URL=mysql://docwiz:docwiz@127.0.0.1:3306/docwiz_test in .env
+```
+
+Gotcha: Node's `--env-file` never overrides a variable that is already exported. A shell that has
+`DOCWIZ_SQL_URL` set to empty makes every integration test skip while looking like a pass — check
+`env | grep DOCWIZ_SQL_URL` before believing a skip.
 
 ### Known gaps
 
