@@ -56,10 +56,10 @@ modules:
       handler: handlers/triggers/page-events.handler
 permissions:
   scopes:
-    # ConfluenceSource.fetchDocument reads /wiki/rest/api/content/{id} with
-    # expand=body.storage,version,space, so it needs the v1 content scope, the space
-    # scope for the expansion, and the user scope for version.by (the real author).
-    - read:confluence-content.all
+    # ConfluenceSource reads /wiki/api/v2/pages/{id} and /wiki/api/v2/spaces/{id}. API v2 only
+    # accepts granular scopes: the classic read:confluence-content.all answers 401 "scope does not
+    # match", and mixing classic and granular scopes is rejected by the linter.
+    - read:page:confluence
     - read:space:confluence
     - read:confluence-user
     # Required by every Confluence page event (docs: events-reference/confluence).

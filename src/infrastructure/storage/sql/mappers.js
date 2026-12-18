@@ -23,10 +23,4 @@ export function toInteger(value) {
   return value === null || value === undefined ? null : Number(value);
 }
 
-export function isDuplicateKeyError(error) {
-  return (
-    error?.debug?.code === 'ER_DUP_ENTRY' ||
-    error?.code === 'ER_DUP_ENTRY' ||
-    /duplicate entry/i.test(error?.message ?? '')
-  );
-}
+export { isDuplicateKeyError } from '../../../core/sql-error.js';

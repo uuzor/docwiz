@@ -10,6 +10,7 @@ import {
   validateAnnotation,
   validateVerdict,
 } from '../../../../ports/annotation-repository.js';
+import { limitClause } from '../limit.js';
 import { formatDbTimestamp, isDuplicateKeyError, parseDbTimestamp, toInteger } from '../mappers.js';
 
 /**
@@ -67,9 +68,9 @@ export const UPDATE_ANALYSIS = `UPDATE annotations SET ${ANALYSIS_COLUMNS.map((c
 
 export const SELECT_ANNOTATION = `SELECT ${COLUMN_LIST} FROM annotations WHERE id = ?`;
 
-export const SELECT_BY_DOCUMENT = `SELECT ${COLUMN_LIST} FROM annotations WHERE document_id = ? ORDER BY priority_rank, created_at LIMIT ?`;
+const SELECT_BY_DOCUMENT = `SELECT ${COLUMN_LIST} FROM annotations WHERE document_id = ? ORDER BY priority_rank, created_at`;
 
-export const SELECT_BY_DOCUMENT_STATUS = `SELECT ${COLUMN_LIST} FROM annotations WHERE document_id = ? AND status = ? ORDER BY priority_rank, created_at LIMIT ?`;
+const SELECT_BY_DOCUMENT_STATUS = `SELECT ${COLUMN_LIST} FROM annotations WHERE document_id = ? AND status = ? ORDER BY priority_rank, created_at`;
 
 export const INSERT_EVENT = `INSERT INTO annotation_events (id, annotation_id, event_type, actor_account_id, actor_kind, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`;
 
@@ -77,13 +78,11 @@ export const SET_STATUS = `UPDATE annotations SET status = ? WHERE id = ? AND st
 
 export const SET_SUPERSEDED = `UPDATE annotations SET status = ?, superseded_by = ? WHERE id = ?`;
 
-export const SELECT_EVENTS = `SELECT id, event_type, actor_account_id, actor_kind, payload_json, created_at FROM annotation_events WHERE annotation_id = ? ORDER BY created_at LIMIT ?`;
+const SELECT_EVENTS = `SELECT id, event_type, actor_account_id, actor_kind, payload_json, created_at FROM annotation_events WHERE annotation_id = ? ORDER BY created_at`;
 
 export const COUNT_BY_PRIORITY = `SELECT priority, COUNT(*) AS total FROM annotations WHERE document_id = ? GROUP BY priority`;
 
-function clampLimit(limit) {
-  return Math.min(Math.max(Number(limit) || DEFAULT_LIST_LIMIT, 1), MAX_LIST_LIMIT);
-}
+const listLimit = (limit) => limitClause(limit, { fallback: DEFAULT_LIST_LIMIT, max: MAX_LIST_LIMIT });
 
 export function toAnnotation(row) {
   return {
@@ -191,10 +190,9 @@ export class SqlAnnotationRepository extends AnnotationRepository {
   }
 
   async listByDocument(documentId, { status = null, limit = DEFAULT_LIST_LIMIT } = {}) {
-    const bounded = clampLimit(limit);
     const rows = status
-      ? await this.select(SELECT_BY_DOCUMENT_STATUS, [documentId, status, bounded])
-      : await this.select(SELECT_BY_DOCUMENT, [documentId, bounded]);
+      ? await this.select(`${SELECT_BY_DOCUMENT_STATUS} ${listLimit(limit)}`, [documentId, status])
+      : await this.select(`${SELECT_BY_DOCUMENT} ${listLimit(limit)}`, [documentId]);
     return rows.map(toAnnotation);
   }
 
@@ -258,7 +256,7 @@ export class SqlAnnotationRepository extends AnnotationRepository {
   }
 
   async listEvents(annotationId, { limit = 50 } = {}) {
-    const rows = await this.select(SELECT_EVENTS, [annotationId, clampLimit(limit)]);
+    const rows = await this.select(`${SELECT_EVENTS} ${listLimit(limit)}`, [annotationId]);
     return rows.map((row) => ({
       id: row.id,
       eventType: row.event_type,

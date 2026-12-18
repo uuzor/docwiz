@@ -233,7 +233,7 @@ test('a model failure writes nothing at all', async () => {
 test('analyzing an older version does not move the document backwards', async () => {
   const source = new ScriptedSource({ version: 3, text: 'The budget is $120,000.' });
   const llm = fakeLlm([[{ quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 }]]);
-  const { run, documentRepository } = harness({ source, llm });
+  const { run, documentRepository, annotationRepository } = harness({ source, llm });
 
   await documentRepository.upsert({
     documentId: '8200002',
@@ -251,5 +251,17 @@ test('analyzing an older version does not move the document backwards', async ()
 
   const document = await documentRepository.findById('8200002');
   assert.equal(document.currentVersion, 9, 'the page is still ahead of what was analyzed');
-  assert.equal(document.analyzedVersion, 3, 'the analyzed version records what was actually read');
+  assert.equal(
+    document.analyzedVersion,
+    9,
+    'a late run for an older version must not hide the fresher findings already on the page',
+  );
+
+  const stored = await annotationRepository.listByDocument('8200002');
+  assert.equal(
+    stored.every((annotation) => annotation.versionNumber === 3),
+    true,
+    'the findings are still recorded against the version that was actually read',
+  );
 });
+

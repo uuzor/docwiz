@@ -125,12 +125,15 @@ test('listBySpace clamps the page size and filters by state when asked', async (
   const client = fakeClient(() => ({ rows: [] }));
   const repository = new SqlDocumentRepository({ client });
 
+  // Forge rejects a placeholder in LIMIT, so the bound is part of the statement.
   await repository.listBySpace('solenym', { limit: 10_000 });
-  assert.equal(client.calls[0].params[1], 500);
+  assert.match(client.calls[0].query, /ORDER BY document_id LIMIT 500$/);
+  assert.deepEqual(client.calls[0].params, ['solenym']);
 
   await repository.listBySpace('solenym', { state: 'pending', limit: 0 });
   assert.match(client.calls[1].query, /index_state = \?/);
-  assert.deepEqual(client.calls[1].params, ['solenym', 'pending', 200]);
+  assert.match(client.calls[1].query, /LIMIT 200$/);
+  assert.deepEqual(client.calls[1].params, ['solenym', 'pending']);
 });
 
 test('findById returns null when the row is absent', async () => {

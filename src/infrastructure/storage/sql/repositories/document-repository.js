@@ -2,6 +2,7 @@ import { sql as defaultSql } from '@forge/sql';
 
 import { assertInstant } from '../../../../core/instant.js';
 import { DocumentRepository } from '../../../../ports/document-repository.js';
+import { limitClause } from '../limit.js';
 import {
   formatDbTimestamp,
   isDuplicateKeyError,
@@ -48,9 +49,9 @@ export const UPDATE_DOCUMENT = `UPDATE documents SET ${MUTABLE_COLUMNS.map((colu
 
 export const SELECT_DOCUMENT = `SELECT ${COLUMN_LIST} FROM documents WHERE document_id = ?`;
 
-export const SELECT_BY_SPACE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? ORDER BY document_id LIMIT ?`;
+const SELECT_BY_SPACE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? ORDER BY document_id`;
 
-export const SELECT_BY_SPACE_STATE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state = ? ORDER BY document_id LIMIT ?`;
+const SELECT_BY_SPACE_STATE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state = ? ORDER BY document_id`;
 
 export const MARK_INDEXED = `UPDATE documents SET index_state = ?, indexed_at = ?, content_hash = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
 
@@ -143,10 +144,10 @@ export class SqlDocumentRepository extends DocumentRepository {
   }
 
   async listBySpace(spaceKey, { state = null, limit = 200 } = {}) {
-    const bounded = Math.min(Math.max(Number(limit) || 200, 1), MAX_LIMIT);
+    const bounded = limitClause(limit, { fallback: 200, max: MAX_LIMIT });
     const rows = state
-      ? await this.run(SELECT_BY_SPACE_STATE, [spaceKey, state, bounded])
-      : await this.run(SELECT_BY_SPACE, [spaceKey, bounded]);
+      ? await this.run(`${SELECT_BY_SPACE_STATE} ${bounded}`, [spaceKey, state])
+      : await this.run(`${SELECT_BY_SPACE} ${bounded}`, [spaceKey]);
     return rows.map(toDocument);
   }
 

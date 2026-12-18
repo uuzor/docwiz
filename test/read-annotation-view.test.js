@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { isSchemaMissingError, readAnnotationView } from '../src/core/use-cases/read-annotation-view.js';
+
+/**
+ * The exact shape Forge SQL throws, copied from a production log. The MySQL error is nested
+ * under `context.debug`, which is why a top-level-only check silently fails.
+ */
+function forgeMissingTableError(table) {
+  return Object.assign(new Error('Unknown SQL execution error'), {
+    code: 'SQL_EXECUTION_ERROR',
+    context: {
+      debug: {
+        code: 'ER_NO_SUCH_TABLE',
+        errno: 1146,
+        sqlState: '42S02',
+        sqlMessage: `Table 'a102a3ea77ff40ce85c8be8020721df_forge_ff4a74cb4ab646dda23ad2c2ca.${table}' doesn't exist`,
+      },
+    },
+  });
+}
 import { InMemoryAnnotationRepository, InMemoryDocumentRepository } from '../src/infrastructure/memory/repositories.js';
 
 const document = {
@@ -19,7 +37,7 @@ function harness({ documents, annotations }) {
 }
 
 test('a fresh install with no tables reads as "not analyzed", not as an error', async () => {
-  const missing = Object.assign(new Error("Table 'docwiz.documents' doesn't exist"), { code: 'ER_NO_SUCH_TABLE' });
+  const missing = forgeMissingTableError('documents');
 
   const view = await harness({
     documents: { findById: async () => { throw missing; } },
@@ -80,8 +98,14 @@ test('a real database failure is not hidden behind an empty state', async () => 
 
 test('missing-table detection covers the driver codes and messages', () => {
   assert.equal(isSchemaMissingError({ code: 'ER_NO_SUCH_TABLE' }), true);
+  assert.equal(isSchemaMissingError(forgeMissingTableError('annotations')), true, 'the shape Forge actually throws');
   assert.equal(isSchemaMissingError(new Error("Table 'x.y' doesn't exist")), true);
   assert.equal(isSchemaMissingError(new Error('no such table: y')), true);
   assert.equal(isSchemaMissingError(new Error('QUERY_TIMED_OUT')), false);
   assert.equal(isSchemaMissingError(null), false);
+  assert.equal(
+    isSchemaMissingError({ code: 'SQL_EXECUTION_ERROR', message: 'Unknown SQL execution error' }),
+    false,
+    'a wrapped error with no detail is not assumed to be a missing table',
+  );
 });

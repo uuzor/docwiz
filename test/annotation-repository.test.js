@@ -185,13 +185,15 @@ test('listByDocument orders by severity and clamps the limit', async () => {
   const client = fakeClient(() => ({ rows: [] }));
   const repository = new SqlAnnotationRepository({ client });
 
+  // Forge rejects a placeholder in LIMIT, so the bound is part of the statement.
   await repository.listByDocument('8200001', { limit: 9_999 });
-  assert.match(client.calls[0].query, /ORDER BY priority_rank, created_at/);
-  assert.equal(client.calls[0].params[1], 500);
+  assert.match(client.calls[0].query, /ORDER BY priority_rank, created_at LIMIT 500$/);
+  assert.deepEqual(client.calls[0].params, ['8200001']);
 
   await repository.listByDocument('8200001', { status: 'needs_verification', limit: 0 });
   assert.match(client.calls[1].query, /status = \?/);
-  assert.deepEqual(client.calls[1].params, ['8200001', 'needs_verification', 200]);
+  assert.match(client.calls[1].query, /LIMIT 200$/);
+  assert.deepEqual(client.calls[1].params, ['8200001', 'needs_verification']);
 });
 
 test('countByPriority converts strings and returns severity order', async () => {

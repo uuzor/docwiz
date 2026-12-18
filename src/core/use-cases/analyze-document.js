@@ -72,9 +72,11 @@ export async function analyzeDocument({
     minConfidence,
   });
 
-  // Analyzing an older version must not move the document backwards: the page may already be
-  // ahead, and `current_version` is what the crawl and the UI use to decide what is stale.
+  // Analyzing an older version must not move the document backwards. Page events are delivered
+  // out of order and retried, so a late run for v3 can land after v5; both versions are what the
+  // crawl and the UI use to decide what is stale and which findings belong on the page.
   const existing = await documentRepository.findById(documentId);
+  const analyzedVersion = Math.max(existing?.analyzedVersion ?? 0, versionNumber);
 
   await documentRepository.upsert({
     documentId,
@@ -83,7 +85,7 @@ export async function analyzeDocument({
     spaceId: snapshot.ref.spaceId,
     title: snapshot.ref.title,
     currentVersion: Math.max(existing?.currentVersion ?? 0, versionNumber),
-    analyzedVersion: versionNumber,
+    analyzedVersion,
     contentHash: createHash('sha256').update(text).digest('hex'),
     tokenEstimate: Math.ceil(text.length / 4),
     indexState: 'indexed',
@@ -91,7 +93,7 @@ export async function analyzeDocument({
     lastAnalyzedAt: now,
     updatedAt: now,
   });
-  await documentRepository.markAnalyzed(documentId, { version: versionNumber, at: now });
+  await documentRepository.markAnalyzed(documentId, { version: analyzedVersion, at: now });
 
   let inserted = 0;
   let updated = 0;

@@ -456,12 +456,38 @@ Gotcha: Node's `--env-file` never overrides a variable that is already exported.
 `DOCWIZ_SQL_URL` set to empty makes every integration test skip while looking like a pass — check
 `env | grep DOCWIZ_SQL_URL` before believing a skip.
 
+### Forge runtime contracts that no unit test can see
+
+Everything below was discovered by running a real trigger on a disposable page. Each one passed
+every local test because the Forge SDKs are injected or mocked, and each failed only in production.
+Keep the smoke tests that pin the import shapes (`test/forge-imports.test.js`, `test/migrate.test.js`).
+
+- **Import shapes.** `@forge/sql` default export is the SQL client; `migrationRunner` is named.
+  `@forge/api` has **no named `api`** — it is the default export. `@forge/events` exports `Queue`.
+- **SQL errors are nested.** Forge reports `{ code: 'SQL_EXECUTION_ERROR', message: 'Unknown SQL
+  execution error', context: { debug: { code, errno, sqlMessage } } }`. Any predicate that reads
+  only `error.code` answers "not that error" and takes the wrong branch. Use `core/sql-error.js`.
+- **No placeholder in LIMIT.** `LIMIT ?` is valid MySQL and passes the TiDB integration tests, but
+  Forge answers `ERROR 1210 Incorrect arguments to LIMIT`. Inline a clamped integer
+  (`infrastructure/storage/sql/limit.js`).
+- **Product events have no user.** `api.asUser()` fails with `AUTH_TYPE_UNAVAILABLE` inside a
+  trigger or queue consumer. Background work must use `asApp()`.
+- **`requestConfluence` needs a Route.** A raw string throws "You must create your route using the
+  'route' export"; wrap the internally built path with `assumeTrustedRoute`.
+- **API v1 is gone for apps.** `/wiki/rest/api/content/{id}` answers 410 `GoneException` ("this
+  deprecated endpoint has been removed") to app traffic even though it still answers user tokens.
+  The source uses `/wiki/api/v2`, which requires the **granular** scope `read:page:confluence` —
+  the classic `read:confluence-content.all` gives 401 "scope does not match". Changing scopes needs
+  `forge deploy --approve MAJOR_VERSION_RULE` and `forge install --upgrade`.
+- **Model ids are exact.** `claude-haiku-4-5` is rejected; the supported ids are dated or versioned
+  (`claude-haiku-5-5`, `claude-sonnet-5`, …). See the Forge LLMs models page.
+- **`content` is not always a string.** Forge types a chat reply as `string | ContentPart[]`, and
+  Claude answers with the array form. Read it through `toText` in `forge-llm.js`.
+
 ### Known gaps
 
-- Nothing triggers analysis automatically yet: no `avi:confluence:updated:page` event handler and
-  no scheduled reconciliation. Analysis is user-initiated from the macro.
-- `@forge/llm` and `@forge/sql` only resolve inside the Forge runtime, so the deployed adapters are
-  unverified until the first deploy.
+- Page events drive analysis (`handlers/triggers/page-events.js`). There is still no scheduled
+  reconciliation sweep, and `listDocuments` (the crawl) is not wired to any handler.
 - Priority scoring is generous: the Q3 brief fixture produced 8 high and 2 medium, no critical.
   The model's own priority is weighted heavily in `core/priority.js`; revisit once there is more
   than one document to calibrate against.
