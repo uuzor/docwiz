@@ -149,7 +149,7 @@ Constraints:
 - MCP external exposure is disabled per site by an admin and carries `app.rovo` discovery
   metadata (mandatory for `rovo:mcp` from 5 January 2027).
 
-## Handoff to Jira (implemented in code; live deploy pending)
+## Handoff to Jira (deployed; the click is not yet exercised on the site)
 
 Docwiz does not duplicate Jira. The handoff is one-way, explicit and human-triggered:
 
@@ -223,10 +223,10 @@ Known gaps (see `task.md` for the working plan):
   and there is no owner field: the Inspect view says so in words rather than letting the editor
   pass for the owner. Teamwork Graph scopes and the raw spike control are removed until owner
   resolution ships.
-- **Jira handoff is implemented but not live-verified:** it needs a major-version deploy with
-  `write:jira-work`, admin re-consent, and confirmation that the Confluence-installed app can
-  call Jira on the site (product install/compatibility); `forge lint`/deploy were not run from
-  this sandbox.
+- **Jira handoff is deployed but not yet exercised:** 8.0.0 shipped `write:jira-work` and both
+  installations were upgraded and re-consented, but nobody has pressed **Create Jira task** on a
+  real finding. That click is the only check that the Confluence-installed app can reach Jira on
+  the site (product install/compatibility).
 - No contradiction/conflict detection or full finding-history/audit browser yet; the latest
   analysis drift is shown per space and verified findings trigger re-verification.
 - The labelled measurement covers the 14 sample pages with 82 labels from a single reviewer and
