@@ -106,7 +106,11 @@ Five rules, each enforced in code rather than promised in copy:
    the app *cannot* edit a page. Annotations live in Forge SQL and render through app UI.
 2. **No invented authorship, no invented owner.** Author is page-history metadata
    (`author_account_id` + `author_source`); anything the model says about people is discarded by
-   construction. There is no owner field, and the UI says "no owner assigned" rather than letting
+   construction. This is deliberately *not* a feature claim: Confluence's own version history
+   already names the editor of every version, and inline comments already attach an author to a
+   remark on a text span. What Docwiz adds is the structured verdict — who verified *this claim*,
+   when, against which version — and the fact that it survives re-analysis as
+   `needs_reverification` instead of becoming a comment nobody can count. There is no owner field, and the UI says "no owner assigned" rather than letting
    the editor pass for the owner. No Teamwork Graph scopes are requested while owner resolution
    is unshipped.
 3. **Exact spans.** A finding points at offsets in the real extracted text; the stored excerpt is
@@ -318,7 +322,7 @@ pipeline runs in tests with a fixture source and a scripted model.
    annotation survives an edit that shifts offsets.
 5. **Attribution** (`author` argument only). The author comes from the version metadata passed in;
    the model's output has no field that can become an author. `authorSource` records where it came
-   from (`version_author` today).
+   from (`version_history` today — the last editor of the analysed version).
 6. **Calibration** (`core/calibrate.js`). Merge overlapping findings of the same category, drop
    anything below the confidence floor (default **0.7**), then cap per page (default **12**,
    keeping the highest severity and then the most confident). Both numbers are tunable in `app_config`
@@ -570,6 +574,11 @@ Two cross-cutting behaviours:
 The analysis is measured, not asserted. One scorer (`src/core/evaluate.js`) scores two corpora:
 five synthetic golden fixtures and the fourteen pages a reviewer can actually open.
 
+Both runs went through the local `HttpLlm` adapter against
+`deepseek/deepseek-v4.1-flash-1214-free` (OpenRouter), the development model. The deployed app
+runs the Forge-hosted model instead; that path has not been measured on this corpus, so these
+numbers describe the analyzer, the prompt and the calibration — not the shipped model.
+
 Scoring is strict: a finding is a true positive only when it has the labelled **category** *and*
 its quote contains the labelled fragment. Every other published finding is a false positive; recall
 is matched labels over required labels; `mustNotFind` patterns count attribution-policy violations.
@@ -614,7 +623,7 @@ quote stops appearing in its page, so a stale label cannot quietly lower the rec
 | Published findings | 79 | 78 |
 | True positives (strict) | 69 | 69 |
 | **Precision (strict)** | **87.3%** | **88.5%** |
-| **Recall (strict)** | **86.2%** | **86.3%** |
+| **Recall (strict)** | **86.3%** | **86.3%** |
 | Same claim, different category | 7 | 7 |
 | No label at all | 2 | 1 |
 | Claim-level precision (category ignored) | 96.2% | 97.4% |
@@ -634,9 +643,10 @@ By category (run 2):
 | requirement | 80% (16/20) | 94% (16/17) |
 | decision | 71% (5/7) | 83% (5/6) |
 
-Two runs of the same code and prompt differ by 1.2 points of precision and 0.1 of recall: page
-selection is stable, the tail is not. Quote-level facts are identical between runs; what moves is
-which borderline claims get published and how they are categorised.
+Two runs of the same code and prompt differ by 1.2 points of precision and by nothing at all in
+recall (69 of 80 both times): page selection is stable, the tail is not. Quote-level facts are
+identical between runs; what moves is which borderline claims get published and how they are
+categorised.
 
 ## 4.3 What the misses actually are
 
@@ -664,8 +674,9 @@ which borderline claims get published and how they are categorised.
 ## 4.4 Limits, and what would make the number better
 
 - 82 labels over 14 pages, written by one reviewer without a second adjudicator.
-- One model, two runs. Priority agreement (51%) is measured but not tuned; priority does not affect
-  strict scoring.
+- One model, two runs, and it is the development model, not the Forge-hosted one the deployed app
+  uses. Priority agreement (51%) is measured but not tuned; priority does not affect strict
+  scoring.
 - The corpus is deliberately well-structured (headings, short paragraphs), so prose pages will
   score lower — the golden fixtures are the evidence for that.
 - Next: a second adjudicator, a prose-heavy corpus, and the `financial`-threshold prompt fix.
