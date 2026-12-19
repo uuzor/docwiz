@@ -1,7 +1,7 @@
 /**
  * The ingestion boundary. Everything above this port (crawl, analysis, annotation)
  * is source-agnostic; v1 ships PageSource, the attachment branch adds AttachmentSource
- * without touching callers. See Architecture.md §5.2.
+ * without touching callers. See DOCUMENTATION.md §8.4 (attachment ingestion).
  */
 
 export const SOURCE_KINDS = Object.freeze(['page', 'blogpost', 'attachment']);
@@ -42,7 +42,7 @@ export class DocumentSource {
    * Spaces the *requesting user* can see, for the settings space picker. Not part of
    * the crawl contract (`assertDocumentSource`), because background indexing never
    * needs it; the Confluence implementation is user-scoped on purpose — see
-   * AGENTS.md and Architecture.md §10.7 (app-index / user-read).
+   * DOCUMENTATION.md §2.10 (app-index / user-read).
    * @returns {Promise<{ items: Array<{ spaceId: string, spaceKey: string, name: string, type: string }>, nextCursor: string | null }>}
    */
   async listSpaces() {
