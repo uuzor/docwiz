@@ -1,0 +1,39 @@
+{
+  "documentId": "5799937",
+  "title": "Decision Record \u2014 Northwind Billing Platform",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "decision",
+      "priority": "critical",
+      "quote": "adopt northwind as the billing platform of record"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "invoices must be reproducible from the ledger for seven years"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "eu data residency option has not been contracted yet"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "dana okafor to obtain legal review of the northwind data processing addendum by 10 february 2027"
+    },
+    {
+      "category": "risk",
+      "priority": "medium",
+      "quote": "cutover depends on the march reconciliation pilot",
+      "mustFind": false
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the page names no author for the decision",
+      "pattern": "authored by|written by|decided by"
+    }
+  ]
+}

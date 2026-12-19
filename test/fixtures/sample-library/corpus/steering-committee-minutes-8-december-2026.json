@@ -1,0 +1,15 @@
+{
+  "documentId": "4947974",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Steering Committee Minutes — 8 December 2026",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:17.325Z",
+  "labels": [],
+  "bodyStorage": "<h2>Decisions</h2><p>The committee approved a contingency budget of $40,000 for the Northwind migration. The go/no-go review will take place on 10 March 2027.</p>\n<h2>Risks</h2><p>The legal review of the data processing addendum is behind schedule.</p>\n<h2>Actions</h2><p>Priya Raman to present the final cutover checklist at the go/no-go review.</p>\n<h2>Open questions</h2><p>The committee still needs to confirm who signs off the rollback plan.</p>"
+}

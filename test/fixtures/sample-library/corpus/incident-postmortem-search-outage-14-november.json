@@ -1,0 +1,15 @@
+{
+  "documentId": "5570566",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Incident Postmortem — Search Outage 14 November",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:13.627Z",
+  "labels": [],
+  "bodyStorage": "<h2>Summary</h2><p>The search cluster failure removed results for 47 minutes and affected all customers in EU-West.</p>\n<h2>Root cause</h2><p>The root cause of the stale replica promotion is still under investigation.</p>\n<h2>Decisions</h2><p>We will stop deploying index mapping changes on Fridays.</p>\n<h2>Action items</h2><p>Dana Okafor to add automated failover tests to the release pipeline by 15 December 2026. Priya Raman owns the follow-up on alert thresholds for index lag.</p>\n<h2>Deadlines</h2><p>Remediation items must be closed before the next quarter. The incident review is scheduled for 1 December 2026.</p>"
+}

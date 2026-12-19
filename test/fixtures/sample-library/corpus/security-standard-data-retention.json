@@ -1,0 +1,15 @@
+{
+  "documentId": "5341210",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Security Standard — Data Retention",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:12.377Z",
+  "labels": [],
+  "bodyStorage": "<h2>Retention requirements</h2><p>Customer audit logs must be retained for 18 months and encrypted at rest. Backups must be encrypted with customer-managed keys.</p>\n<h2>Access reviews</h2><p>Access reviews for production systems must be completed every quarter.</p>\n<h2>Risks</h2><p>The legacy archive still stores unencrypted exports from 2024, which creates a reportable exposure until purged.</p>\n<h2>Actions</h2><p>Marcus Lee to migrate remaining log archives to the restricted storage tier by 28 February 2027.</p>"
+}

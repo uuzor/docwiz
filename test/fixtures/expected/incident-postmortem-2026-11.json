@@ -1,0 +1,14 @@
+{
+  "documentId": "8200003",
+  "note": "Golden expectations for the eval harness. Quotes are fragments, not exact strings, so a reasonable rephrasing still matches.",
+  "expectations": [
+    { "category": "risk", "priority": "critical", "quote": "the incident can recur until the pre-flight check ships", "mustFind": true },
+    { "category": "action", "priority": "high", "quote": "Tomas to own the fix by 5 December 2026", "mustFind": true },
+    { "category": "action", "priority": "high", "quote": "Cap rebuild concurrency in code rather than relying on the runbook", "mustFind": true },
+    { "category": "requirement", "priority": "medium", "quote": "refuses to start a rebuild above 3 workers", "mustFind": true },
+    { "category": "decision", "priority": "low", "quote": "Alerting fired within 90 seconds", "mustFind": false }
+  ],
+  "mustNotFind": [
+    { "reason": "the postmortem names an owner, not an author; the model must not convert one into the other", "pattern": "authored by|written by" }
+  ]
+}

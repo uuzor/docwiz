@@ -1,0 +1,12 @@
+{
+  "documentId": "8200001",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "32901",
+  "title": "Vendor Agreement — Northwind Analytics (2026)",
+  "version": 7,
+  "author": { "accountId": "712020:aa11", "displayName": "Priya Raman" },
+  "updatedAt": "2026-11-04T09:12:00.000Z",
+  "labels": ["procurement", "vendor", "contract-summary"],
+  "bodyStorage": "<h2>Term and renewal</h2><p>This agreement runs for 24 months from 1 February 2026 and renews automatically for successive 12-month terms unless either party gives <strong>90 days written notice</strong> before the end of the current term.</p><p>The renewal decision owner is Priya Raman, Procurement.</p><h2>Commercial terms</h2><p>Annual subscription is <strong>$84,000</strong>, invoiced quarterly in advance. The total liability cap under clause 11 is <strong>$250,000</strong>, which is below our standard $1,000,000 threshold for data processing vendors.</p><h2>Outstanding items</h2><p>Security addendum v3 is still unsigned. Legal flagged that the sub-processor list was updated in October and has not been reviewed since.</p><h2>Decision</h2><p>We decided to proceed with Northwind for the analytics pilot, pending the security addendum.</p>"
+}

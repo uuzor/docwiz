@@ -1,0 +1,48 @@
+{
+  "documentId": "5799959",
+  "title": "Vendor Agreement \u2014 Northwind Master Services Summary",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "financial",
+      "priority": "high",
+      "quote": "annual subscription fee is $180,000 with a 4% uplift"
+    },
+    {
+      "category": "financial",
+      "priority": "medium",
+      "quote": "late payment interest accrues at 1.5% per month"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "terminate for convenience with 90 days written notice"
+    },
+    {
+      "category": "deadline",
+      "priority": "high",
+      "quote": "initial term ends on 1 july 2027"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "maintain soc 2 type ii certification"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "notify the customer of any security incident within 48 hours"
+    },
+    {
+      "category": "risk",
+      "priority": "medium",
+      "quote": "liability cap is limited to fees paid in the previous 12 months"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "no author is stated for the clauses",
+      "pattern": "authored by|written by|drafted by"
+    }
+  ]
+}

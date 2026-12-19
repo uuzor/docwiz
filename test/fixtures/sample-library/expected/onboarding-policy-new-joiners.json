@@ -1,0 +1,43 @@
+{
+  "documentId": "5275660",
+  "title": "Onboarding Policy \u2014 New Joiners",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "complete security awareness training within 10 working days"
+    },
+    {
+      "category": "requirement",
+      "priority": "medium",
+      "quote": "buddy must be assigned to each new joiner for the first 30 days"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "request equipment at least 5 working days before the start date"
+    },
+    {
+      "category": "question",
+      "priority": "medium",
+      "quote": "unclear whether contractors require the same access approval"
+    },
+    {
+      "category": "action",
+      "priority": "low",
+      "quote": "people operations to review the onboarding checklist each quarter"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "dana okafor to update the manager handbook by 31 january 2027"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the policy states no author",
+      "pattern": "authored by|written by|owned by people ops"
+    }
+  ]
+}

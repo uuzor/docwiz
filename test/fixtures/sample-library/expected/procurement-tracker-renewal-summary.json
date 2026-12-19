@@ -1,0 +1,32 @@
+{
+  "documentId": "5013551",
+  "title": "Procurement Tracker \u2014 Renewal Summary",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "deadline",
+      "priority": "high",
+      "quote": "northwind contract renews on 1 july 2027"
+    },
+    {
+      "category": "deadline",
+      "priority": "critical",
+      "quote": "notice must be served by 2 april 2027"
+    },
+    {
+      "category": "financial",
+      "priority": "high",
+      "quote": "projected renewal cost is $187,200"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "procurement to start renewal negotiations by 1 march 2027"
+    },
+    {
+      "category": "question",
+      "priority": "medium",
+      "quote": "do we intend to exercise the renewal option or re-tender"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "documentId": "5734402",
+  "title": "Operations Handover \u2014 Q4",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "decision",
+      "priority": "low",
+      "quote": "weekly operations reviews will move to tuesday afternoons"
+    },
+    {
+      "category": "action",
+      "priority": "high",
+      "quote": "priya raman to hand over the vendor renewal calendar to marcus lee by 18 december 2026"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "disaster recovery test must be scheduled before 31 january 2027"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "three supplier contracts expire in january and have no assigned owner"
+    },
+    {
+      "category": "question",
+      "priority": "low",
+      "quote": "who will own the incident communications rota"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the page says the contracts have no assigned owner; naming one invents a fact",
+      "pattern": "owner is priya|owner is dana|owned by priya|owned by dana"
+    }
+  ]
+}

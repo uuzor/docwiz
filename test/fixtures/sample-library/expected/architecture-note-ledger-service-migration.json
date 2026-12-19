@@ -1,0 +1,33 @@
+{
+  "documentId": "5013529",
+  "title": "Architecture Note \u2014 Ledger Service Migration",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "decision",
+      "priority": "high",
+      "quote": "ledger service will move to the managed event bus in q2 2027"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "dual writes must remain enabled until reconciliation shows zero variance for 30 days"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "event schema has no version field"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "marcus lee to add schema versioning"
+    },
+    {
+      "category": "risk",
+      "priority": "medium",
+      "quote": "migration depends on the security review of the event bus",
+      "mustFind": false
+    }
+  ]
+}

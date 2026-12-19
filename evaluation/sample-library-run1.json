@@ -1,0 +1,421 @@
+{
+  "generatedAt": "2026-12-19T12:52:27.791Z",
+  "model": "deepseek/deepseek-v4.1-flash-1214-free",
+  "aggregate": {
+    "totalFindings": 79,
+    "totalExpected": 80,
+    "truePositives": 69,
+    "precision": 0.8734177215189873,
+    "recall": 0.8625,
+    "f1": 0.8679245283018868,
+    "violations": 0,
+    "byCategory": {
+      "decision": {
+        "findings": 6,
+        "expected": 6,
+        "truePositives": 5,
+        "precision": 0.8333333333333334,
+        "recall": 0.8333333333333334
+      },
+      "requirement": {
+        "findings": 19,
+        "expected": 17,
+        "truePositives": 16,
+        "precision": 0.8421052631578947,
+        "recall": 0.9411764705882353
+      },
+      "risk": {
+        "findings": 14,
+        "expected": 13,
+        "truePositives": 12,
+        "precision": 0.8571428571428571,
+        "recall": 0.9230769230769231
+      },
+      "action": {
+        "findings": 14,
+        "expected": 15,
+        "truePositives": 13,
+        "precision": 0.9285714285714286,
+        "recall": 0.8666666666666667
+      },
+      "financial": {
+        "findings": 5,
+        "expected": 8,
+        "truePositives": 5,
+        "precision": 1,
+        "recall": 0.625
+      },
+      "deadline": {
+        "findings": 15,
+        "expected": 14,
+        "truePositives": 12,
+        "precision": 0.8,
+        "recall": 0.8571428571428571
+      },
+      "question": {
+        "findings": 6,
+        "expected": 7,
+        "truePositives": 6,
+        "precision": 1,
+        "recall": 0.8571428571428571
+      }
+    }
+  },
+  "priorityAgreement": 35,
+  "optionalMatches": 1,
+  "documents": [
+    {
+      "documentId": "5013529",
+      "title": "Architecture Note \u2014 Ledger Service Migration",
+      "totalFindings": 5,
+      "totalExpected": 4,
+      "truePositives": 4,
+      "precision": 0.8,
+      "recall": 1,
+      "priorityAgreement": 4,
+      "falseNegatives": [],
+      "falsePositives": [
+        {
+          "category": "risk",
+          "priority": "high",
+          "quote": "The migration depends on the security review of the event bus.",
+          "optionalLabel": "migration depends on the security review of the event bus"
+        }
+      ]
+    },
+    {
+      "documentId": "5701983",
+      "title": "Campaign Brief \u2014 Spring Pipeline",
+      "totalFindings": 5,
+      "totalExpected": 6,
+      "truePositives": 5,
+      "precision": 1,
+      "recall": 0.8333333333333334,
+      "priorityAgreement": 1,
+      "falseNegatives": [
+        {
+          "category": "decision",
+          "priority": "medium",
+          "quote": "focus the campaign on mid-market finance teams"
+        }
+      ],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5799937",
+      "title": "Decision Record \u2014 Northwind Billing Platform",
+      "totalFindings": 6,
+      "totalExpected": 4,
+      "truePositives": 4,
+      "precision": 0.6666666666666666,
+      "recall": 1,
+      "priorityAgreement": 2,
+      "falseNegatives": [],
+      "falsePositives": [
+        {
+          "category": "deadline",
+          "priority": "high",
+          "quote": "Cutover depends on the March reconciliation pilot.",
+          "optionalLabel": null
+        },
+        {
+          "category": "action",
+          "priority": "medium",
+          "quote": "The platform team owns the migration runbook.",
+          "optionalLabel": null
+        }
+      ]
+    },
+    {
+      "documentId": "5341232",
+      "title": "Finance Policy \u2014 Purchase Approvals",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 2,
+      "precision": 0.4,
+      "recall": 0.4,
+      "priorityAgreement": 0,
+      "falseNegatives": [
+        {
+          "category": "financial",
+          "priority": "high",
+          "quote": "any purchase over $25,000 requires approval from two budget holders"
+        },
+        {
+          "category": "financial",
+          "priority": "medium",
+          "quote": "delegated approval limit for team leads is $5,000"
+        },
+        {
+          "category": "action",
+          "priority": "medium",
+          "quote": "finance to publish the updated approval matrix by 15 january 2027"
+        }
+      ],
+      "falsePositives": [
+        {
+          "category": "requirement",
+          "priority": "high",
+          "quote": "Any purchase over $25,000 requires approval from two budget holders.",
+          "optionalLabel": null
+        },
+        {
+          "category": "requirement",
+          "priority": "high",
+          "quote": "The delegated approval limit for team leads is $5,000.",
+          "optionalLabel": null
+        },
+        {
+          "category": "deadline",
+          "priority": "high",
+          "quote": "Finance to publish the updated approval matrix by 15 January 2027.",
+          "optionalLabel": null
+        }
+      ]
+    },
+    {
+      "documentId": "5570566",
+      "title": "Incident Postmortem \u2014 Search Outage 14 November",
+      "totalFindings": 6,
+      "totalExpected": 7,
+      "truePositives": 6,
+      "precision": 1,
+      "recall": 0.8571428571428571,
+      "priorityAgreement": 1,
+      "falseNegatives": [
+        {
+          "category": "risk",
+          "priority": "critical",
+          "quote": "removed results for 47 minutes"
+        }
+      ],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5275660",
+      "title": "Onboarding Policy \u2014 New Joiners",
+      "totalFindings": 6,
+      "totalExpected": 6,
+      "truePositives": 4,
+      "precision": 0.6666666666666666,
+      "recall": 0.6666666666666666,
+      "priorityAgreement": 2,
+      "falseNegatives": [
+        {
+          "category": "deadline",
+          "priority": "medium",
+          "quote": "request equipment at least 5 working days before the start date"
+        },
+        {
+          "category": "action",
+          "priority": "medium",
+          "quote": "dana okafor to update the manager handbook by 31 january 2027"
+        }
+      ],
+      "falsePositives": [
+        {
+          "category": "requirement",
+          "priority": "high",
+          "quote": "Line managers must request equipment at least 5 working days before the start date.",
+          "optionalLabel": null
+        },
+        {
+          "category": "deadline",
+          "priority": "high",
+          "quote": "Dana Okafor to update the manager handbook by 31 January 2027.",
+          "optionalLabel": null
+        }
+      ]
+    },
+    {
+      "documentId": "4980759",
+      "title": "Operations Handbook \u2014 Audit Evidence",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 5,
+      "precision": 1,
+      "recall": 1,
+      "priorityAgreement": 2,
+      "falseNegatives": [],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5734402",
+      "title": "Operations Handover \u2014 Q4",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 5,
+      "precision": 1,
+      "recall": 1,
+      "priorityAgreement": 1,
+      "falseNegatives": [],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5013551",
+      "title": "Procurement Tracker \u2014 Renewal Summary",
+      "totalFindings": 4,
+      "totalExpected": 5,
+      "truePositives": 4,
+      "precision": 1,
+      "recall": 0.8,
+      "priorityAgreement": 3,
+      "falseNegatives": [
+        {
+          "category": "deadline",
+          "priority": "high",
+          "quote": "northwind contract renews on 1 july 2027"
+        }
+      ],
+      "falsePositives": []
+    },
+    {
+      "documentId": "4915227",
+      "title": "Q3 Launch Plan \u2014 Northwind Migration",
+      "totalFindings": 10,
+      "totalExpected": 11,
+      "truePositives": 10,
+      "precision": 1,
+      "recall": 0.9090909090909091,
+      "priorityAgreement": 6,
+      "falseNegatives": [
+        {
+          "category": "question",
+          "priority": "low",
+          "quote": "who owns the historical reconciliation workstream"
+        }
+      ],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5702005",
+      "title": "Runbook \u2014 Payment Reconciliation",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 5,
+      "precision": 1,
+      "recall": 1,
+      "priorityAgreement": 1,
+      "falseNegatives": [],
+      "falsePositives": []
+    },
+    {
+      "documentId": "5341210",
+      "title": "Security Standard \u2014 Data Retention",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 5,
+      "precision": 1,
+      "recall": 1,
+      "priorityAgreement": 4,
+      "falseNegatives": [],
+      "falsePositives": []
+    },
+    {
+      "documentId": "4947974",
+      "title": "Steering Committee Minutes \u2014 8 December 2026",
+      "totalFindings": 5,
+      "totalExpected": 5,
+      "truePositives": 4,
+      "precision": 0.8,
+      "recall": 0.8,
+      "priorityAgreement": 4,
+      "falseNegatives": [
+        {
+          "category": "financial",
+          "priority": "high",
+          "quote": "contingency budget of $40,000"
+        }
+      ],
+      "falsePositives": [
+        {
+          "category": "decision",
+          "priority": "high",
+          "quote": "The committee approved a contingency budget of $40,000 for the Northwind migration.",
+          "optionalLabel": null
+        }
+      ]
+    },
+    {
+      "documentId": "5799959",
+      "title": "Vendor Agreement \u2014 Northwind Master Services Summary",
+      "totalFindings": 7,
+      "totalExpected": 7,
+      "truePositives": 6,
+      "precision": 0.8571428571428571,
+      "recall": 0.8571428571428571,
+      "priorityAgreement": 4,
+      "falseNegatives": [
+        {
+          "category": "requirement",
+          "priority": "high",
+          "quote": "terminate for convenience with 90 days written notice"
+        }
+      ],
+      "falsePositives": [
+        {
+          "category": "risk",
+          "priority": "critical",
+          "quote": "Either party may terminate for convenience with 90 days written notice.",
+          "optionalLabel": null
+        }
+      ]
+    }
+  ],
+  "violationExamples": [],
+  "claimLevel": {
+    "truePositives": 76,
+    "precision": 0.9620253164556962,
+    "recall": 0.95,
+    "categoryMismatches": [
+      {
+        "quote": "Any purchase over $25,000 requires approval from two budget holders.",
+        "labelledAs": "financial",
+        "publishedAs": "requirement"
+      },
+      {
+        "quote": "The delegated approval limit for team leads is $5,000.",
+        "labelledAs": "financial",
+        "publishedAs": "requirement"
+      },
+      {
+        "quote": "Finance to publish the updated approval matrix by 15 January 2027.",
+        "labelledAs": "action",
+        "publishedAs": "deadline"
+      },
+      {
+        "quote": "Line managers must request equipment at least 5 working days before the start date.",
+        "labelledAs": "deadline",
+        "publishedAs": "requirement"
+      },
+      {
+        "quote": "Dana Okafor to update the manager handbook by 31 January 2027.",
+        "labelledAs": "action",
+        "publishedAs": "deadline"
+      },
+      {
+        "quote": "The committee approved a contingency budget of $40,000 for the Northwind migration.",
+        "labelledAs": "financial",
+        "publishedAs": "decision"
+      },
+      {
+        "quote": "Either party may terminate for convenience with 90 days written notice.",
+        "labelledAs": "requirement",
+        "publishedAs": "risk"
+      }
+    ],
+    "unlabelled": [
+      {
+        "quote": "Cutover depends on the March reconciliation pilot.",
+        "category": "deadline",
+        "priority": "high"
+      },
+      {
+        "quote": "The platform team owns the migration runbook.",
+        "category": "action",
+        "priority": "medium"
+      }
+    ]
+  },
+  "note": "Run 1 (2026-12-19 13:00Z). claimLevel computed after the fact from the saved report with the same rule the script now applies."
+}

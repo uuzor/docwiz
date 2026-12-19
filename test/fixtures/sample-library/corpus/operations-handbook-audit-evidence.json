@@ -1,0 +1,15 @@
+{
+  "documentId": "4980759",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Operations Handbook — Audit Evidence",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:12.972Z",
+  "labels": [],
+  "bodyStorage": "<h2>Audit logs</h2><p>Audit logs are deleted after 12 months unless a legal hold is applied.</p>\n<h2>Access reviews</h2><p>Operations must produce the access review report before each external audit.</p>\n<h2>Risks</h2><p>Legal hold requests are tracked in email and can be missed when the requester is on leave.</p>\n<h2>Actions</h2><p>The Q1 access review must be completed by 15 January 2027. Operations team to maintain a single register of legal holds.</p>"
+}

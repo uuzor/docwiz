@@ -1,0 +1,48 @@
+{
+  "documentId": "5570566",
+  "title": "Incident Postmortem \u2014 Search Outage 14 November",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "risk",
+      "priority": "critical",
+      "quote": "removed results for 47 minutes"
+    },
+    {
+      "category": "question",
+      "priority": "high",
+      "quote": "root cause of the stale replica promotion is still under investigation"
+    },
+    {
+      "category": "decision",
+      "priority": "medium",
+      "quote": "stop deploying index mapping changes on fridays"
+    },
+    {
+      "category": "action",
+      "priority": "high",
+      "quote": "dana okafor to add automated failover tests to the release pipeline by 15 december 2026"
+    },
+    {
+      "category": "action",
+      "priority": "low",
+      "quote": "priya raman owns the follow-up on alert thresholds"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "remediation items must be closed before the next quarter"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "incident review is scheduled for 1 december 2026"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the postmortem names action owners, not an author",
+      "pattern": "authored by|written by"
+    }
+  ]
+}

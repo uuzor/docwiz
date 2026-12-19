@@ -1,0 +1,38 @@
+{
+  "documentId": "5341210",
+  "title": "Security Standard \u2014 Data Retention",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "audit logs must be retained for 18 months"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "backups must be encrypted with customer-managed keys"
+    },
+    {
+      "category": "requirement",
+      "priority": "medium",
+      "quote": "access reviews for production systems must be completed every quarter"
+    },
+    {
+      "category": "risk",
+      "priority": "critical",
+      "quote": "unencrypted exports from 2024"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "marcus lee to migrate remaining log archives"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the standard names no author",
+      "pattern": "authored by|written by|approved by"
+    }
+  ]
+}

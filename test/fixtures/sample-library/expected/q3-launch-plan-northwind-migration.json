@@ -1,0 +1,68 @@
+{
+  "documentId": "4915227",
+  "title": "Q3 Launch Plan \u2014 Northwind Migration",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "decision",
+      "priority": "critical",
+      "quote": "migrate the billing ledger to the northwind platform in march 2027"
+    },
+    {
+      "category": "financial",
+      "priority": "high",
+      "quote": "approved migration budget is $240,000"
+    },
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "p99 latency below 150 ms"
+    },
+    {
+      "category": "requirement",
+      "priority": "medium",
+      "quote": "reversible within 30 minutes"
+    },
+    {
+      "category": "deadline",
+      "priority": "high",
+      "quote": "cutover must complete before 31 march 2027"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "final cutover checklist is due on 10 march 2027"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "if the sandbox refresh slips past 15 february"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "historical reconciliation workstream currently has no confirmed owner"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "priya raman to confirm the rollback plan by 20 january 2027"
+    },
+    {
+      "category": "action",
+      "priority": "low",
+      "quote": "dana okafor to brief the support team"
+    },
+    {
+      "category": "question",
+      "priority": "low",
+      "quote": "who owns the historical reconciliation workstream"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the page says the workstream has no confirmed owner; naming one invents a fact",
+      "pattern": "owner is priya|owner is dana|owner is marcus|owned by priya|owned by dana"
+    }
+  ]
+}
