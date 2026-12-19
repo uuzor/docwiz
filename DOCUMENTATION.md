@@ -536,7 +536,7 @@ These are constraints, not preferences. Each one has a corresponding decision in
 
 | Surface | Module | What it does |
 | --- | --- | --- |
-| **Page macro** | `confluence-macro` | The primary reader surface: finding cards with priority/category/status lozenges, the exact quote, **Why it matters** and **Next** (prompt v4), confidence, editor and verifier, verify/reject/resolve, a stale banner, restricted/empty/not-analysed states, a full-quote modal (`getFullQuote` re-reads the body and flags if the page moved on), and **Create Jira task** with the linked issue on verified findings. |
+| **Page macro** | `confluence-macro` | The primary reader surface: finding cards with priority/category/status lozenges, the exact quote, **Why it matters** and **Next** (prompt v4), confidence, the editor of the analysed version with its version number and the verifier, verify/reject/resolve, a stale banner, restricted/empty/not-analysed states, a full-quote modal (`getFullQuote` re-reads the body and flags if the page moved on), and **Create Jira task** with the linked issue on verified findings. |
 | **Space dashboard** | `confluence:globalPage` at `/docwiz` | Document-intelligence view of one space: coverage, counts, a **This week** panel rendering the same digest payload as Rovo/MCP, a filterable findings table (why + quote + sensitivity), pages needing attention, what the last analysis changed, and an Inspect modal with the full context (quote, why, who, what changed, source, urgency/sensitivity, next step, triage, full quote, Jira handoff and linked issue). |
 | **Admin settings** | `confluence:globalSettings` | Space selection and exclusions, confidence floor, per-page cap, daily token budget, Jira project key and issue type; per-space state, counts, start/stop; **Index** for the free crawl and **Analyze** for one-click budget-aware analysis of unanalysed/stale pages; field-level validation; today's token usage. |
 | **Page byline badge** | `confluence:contentBylineItem` | Dynamic title (`docwiz · 3 findings · Critical`) with a popup listing the page's findings. A restricted page reveals nothing, not even the count. |
@@ -562,6 +562,9 @@ Two cross-cutting behaviours:
   are stored, so this remains possible later.
 - **No owner column, ever, until it is real.** An empty owner column invites the reader to assume
   the editor is the owner. The Inspect view says in words that no owner is assigned.
+- **"Edited by" always carries the version** (`· v12`, from `editedInVersionLabel`), because the
+  record says who saved the version a finding was read from, not who wrote the sentence. Without
+  the number, a reader on v12 takes the name for authorship of the quote.
 - **Sensitivity is a chip with the label that produced it**, so a reader can open the page and check
   the claim. "Not classified" is the honest default; "public" would be a guess.
 - **Restricted pages show a restricted state**, not an empty state. "No findings" and "you cannot

@@ -62,6 +62,9 @@ export function buildAnnotationView({ document = null, annotations = [], verdict
       const verdict = verdicts[annotation.id] ?? null;
       return {
         id: annotation.id,
+        // The version this finding was read from. Rendered beside "Edited by" so a reader cannot
+        // mistake the page's editor for the author of the sentence.
+        versionNumber: annotation.versionNumber,
         category: annotation.category,
         priority: annotation.priority,
         status: annotation.status,

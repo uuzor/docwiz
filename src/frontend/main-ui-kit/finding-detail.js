@@ -99,6 +99,14 @@ export function sensitivitySummary(finding = {}) {
   return 'Sensitivity is not classified: this page carries none of the recognised labels (confidential, pii, legal, draft). Review before sharing outside the team.';
 }
 
+/**
+ * The version the "Edited by" line refers to. Without it a reader on v12 reads the name as the
+ * author of the sentence; the record only says who saved the version it was read from.
+ */
+export function editedInVersionLabel(versionNumber) {
+  return Number.isInteger(versionNumber) && versionNumber > 0 ? `· v${versionNumber}` : null;
+}
+
 export function authorSourceLabel(source) {
   switch (source) {
     case 'version_history':

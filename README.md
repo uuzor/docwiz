@@ -40,7 +40,7 @@ reviewed which finding, when, and against which page version.
 
 | Surface | Module | What it does |
 | --- | --- | --- |
-| **Page macro** | `macro` | Finding cards with the exact quote, **Why it matters**, **Next**, priority/status lozenges, editor and verifier, verify/reject/resolve, full-quote modal, **Create Jira task** |
+| **Page macro** | `macro` | Finding cards with the exact quote, **Why it matters**, **Next**, priority/status lozenges, the editor of the analysed version (`· v12`) and the verifier, verify/reject/resolve, full-quote modal, **Create Jira task** |
 | **Space dashboard** | `confluence:globalPage` | Coverage, counts, **This week** panel (same payload as Rovo/MCP), filterable findings, pages needing attention, what changed, Inspect modal |
 | **Admin settings** | `confluence:globalSettings` | Spaces and exclusions, confidence floor, per-page cap, daily token budget, Jira project/issue type, **Index** and **Analyze**, today's token usage |
 | **Byline badge** | `confluence:contentBylineItem` | `docwiz · 3 findings · Critical`, with the page's findings in a popup |
