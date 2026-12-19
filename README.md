@@ -16,7 +16,7 @@ reviewed which finding, when, and against which page version.
 | Layer | Owns |
 | --- | --- |
 | **Confluence** | The document: page content, version history, labels, space structure |
-| **Docwiz** | Document intelligence and review evidence: findings with exact quotes, why/next, authorship from metadata, change and staleness, human verdicts, coverage, audit history |
+| **Docwiz** | Document intelligence and review evidence: findings with exact quotes, why/next, the page's last editor carried from version history (never inferred), claim-level change and staleness, human verdicts, coverage, review audit history |
 | **Jira** | Work execution: tasks, assignees, status, sprints, boards, completion. Docwiz hands a finding over and links back; it never mirrors Jira's board |
 
 ## What it does
@@ -54,7 +54,9 @@ reviewed which finding, when, and against which page version.
 - **The only external write is a Jira task, on explicit request**, created as the reviewer with
   their own permissions.
 - **No invented authorship and no invented owner.** Author is page-history metadata; anything the
-  model says about people is discarded by construction. There is no owner field, and the UI says so
+  model says about people is discarded by construction. Confluence already shows who edited each
+  version, and Docwiz does not claim to: what it adds is the review record for a specific claim —
+  who verified it, when, against which version. There is no owner field, and the UI says so
   rather than letting the editor pass for the owner.
 - **Exact spans, append-only verdicts.** A finding points at offsets in the real text; the stored
   excerpt is the text at that span. `annotation_events` is the source of truth for who decided what.
@@ -65,10 +67,12 @@ reviewed which finding, when, and against which page version.
 
 ## What works today
 
-Deployed to `development` as 8.6.0, lint-clean (0 errors, 3 explained warnings), 584 unit tests and
-42 integration tests passing. Measured on the 14 sample pages a reviewer can open: **88.5%
-precision / 86.3% recall** under strict category-and-quote matching, **97.4% / 95.0%** when the
-category boundary is set aside, with zero attribution-policy violations across two runs.
+Deployed to `development` as 8.6.0, lint-clean (0 errors, 3 explained warnings), 584 unit tests
+passing, 42 integration tests against a real MySQL/TiDB server. Measured on the 14 sample pages a
+reviewer can open: **88.5% precision / 86.3% recall** under strict category-and-quote matching,
+**97.4% / 95.0%** when the category boundary is set aside, with zero attribution-policy violations
+across two runs. Those runs used the development model; the Forge-hosted model the app ships with
+has not been re-measured on the same corpus.
 
 What is not done yet, in one line each: no owner resolution, the Jira click is deployed but never
 pressed on a real finding, no contradiction detection or audit browser, priority agreement is 51%,
