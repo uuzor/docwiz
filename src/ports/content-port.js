@@ -38,6 +38,17 @@ export class DocumentSource {
     throw new Error('listDocuments not implemented');
   }
 
+  /**
+   * Spaces the *requesting user* can see, for the settings space picker. Not part of
+   * the crawl contract (`assertDocumentSource`), because background indexing never
+   * needs it; the Confluence implementation is user-scoped on purpose — see
+   * AGENTS.md and Architecture.md §10.7 (app-index / user-read).
+   * @returns {Promise<{ items: Array<{ spaceId: string, spaceKey: string, name: string, type: string }>, nextCursor: string | null }>}
+   */
+  async listSpaces() {
+    throw new Error('listSpaces not implemented');
+  }
+
   /** @returns {Promise<DocumentSnapshot>} */
   async fetchDocument(_documentId, _version = null) {
     throw new Error('fetchDocument not implemented');

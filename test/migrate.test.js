@@ -25,6 +25,8 @@ test('every migration has a name and a statement', () => {
   for (const [operationName, ddl] of MIGRATIONS) {
     assert.equal(typeof operationName, 'string');
     assert.ok(operationName.length > 0);
-    assert.match(ddl, /^CREATE TABLE IF NOT EXISTS \w+/);
+    // Forge records each operation name and runs it once, so a later ALTER is safe and is the
+    // only way to add a column to a table that already exists on a live installation.
+    assert.match(ddl, /^(CREATE TABLE IF NOT EXISTS|ALTER TABLE) \w+/);
   }
 });

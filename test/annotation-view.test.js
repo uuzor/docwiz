@@ -18,6 +18,45 @@ const annotation = (overrides) => ({
   ...overrides,
 });
 
+test('confidence reaches the view, so the macro can show how sure the model was', () => {
+  const view = buildAnnotationView({
+    document: { analyzedVersion: 3 },
+    annotations: [annotation({ id: 'a', confidence: 0.72 })],
+  });
+
+  assert.equal(view.annotations[0].confidence, 0.72);
+});
+
+test('a legacy finding without confidence reports null rather than zero', () => {
+  const view = buildAnnotationView({
+    document: { analyzedVersion: 3 },
+    annotations: [annotation({ id: 'a', confidence: undefined })],
+  });
+
+  assert.equal(view.annotations[0].confidence, null);
+});
+
+test('a linked Jira issue travels with the annotation view', () => {
+  const view = buildAnnotationView({
+    document: { analyzedVersion: 3 },
+    annotations: [annotation({ id: 'a' })],
+    links: [
+      {
+        id: 'link-1',
+        annotationId: 'a',
+        relation: 'tracked_by',
+        targetType: 'jira_issue',
+        targetId: 'ENG-42',
+        createdAt: new Date('2026-12-18T10:00:00.000Z'),
+      },
+    ],
+  });
+
+  assert.deepEqual(view.annotations[0].linkedIssues, [
+    { id: 'link-1', key: 'ENG-42', relation: 'tracked_by', createdAt: '2026-12-18T10:00:00.000Z' },
+  ]);
+});
+
 test('a document that was never analyzed says so instead of showing an empty list', () => {
   const view = buildAnnotationView({ document: { analyzedVersion: null }, annotations: [] });
 
@@ -110,4 +149,20 @@ test('an unanalyzed page is never stale, even when the versions disagree', () =>
   const view = buildAnnotationView({ document: { analyzedVersion: null, currentVersion: 7 }, annotations: [] });
   assert.equal(view.stale, false);
   assert.equal(view.currentVersion, null);
+});
+
+test('sensitivity comes from the page labels, and is absent when no label matches', () => {
+  const labelled = buildAnnotationView({
+    document: { analyzedVersion: 3, labels: ['confidential', 'draft'] },
+    annotations: [annotation({ id: 'a' })],
+  });
+
+  assert.deepEqual(labelled.sensitivity, { level: 'confidential', label: 'confidential' });
+
+  const unlabelled = buildAnnotationView({
+    document: { analyzedVersion: 3, labels: ['internal'] },
+    annotations: [annotation({ id: 'a' })],
+  });
+
+  assert.equal(unlabelled.sensitivity, null);
 });

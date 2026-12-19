@@ -1,16 +1,36 @@
-import { buildAnnotationView } from '../annotation-view.js';
+import { buildAnnotationView, restrictedAnnotationView } from '../annotation-view.js';
 import { isSchemaMissingError } from '../schema-error.js';
-import { VERDICT_STATUSES } from '../taxonomy.js';
+import { resolveVerdicts } from '../verdicts.js';
 
 export { isSchemaMissingError };
 
 /**
- * The macro's read path. On a fresh installation the tables do not exist yet — DDL runs in the
- * analysis consumer, not at install — so a missing table is the normal "not analyzed yet" state,
- * not an error worth showing a reader.
+ * The macro's read path — and the get-page-findings action's — so both apply the same rules.
+ *
+ * Access is checked before any row is read: the app analyses pages as the app identity, so
+ * its store may hold findings for a page this reader cannot open. A failed or false check
+ * returns a restricted view carrying no document data. On a fresh installation the tables do
+ * not exist yet — DDL runs in the analysis consumer, not at install — so a missing table is
+ * the normal "not analyzed yet" state, not an error worth showing a reader.
  */
-export async function readAnnotationView({ documentId, documentRepository, annotationRepository }) {
+export async function readAnnotationView({
+  documentId,
+  documentRepository,
+  annotationRepository,
+  canReadDocument,
+}) {
   if (!documentId) return buildAnnotationView({});
+  if (typeof canReadDocument !== 'function') {
+    throw new TypeError('readAnnotationView needs canReadDocument: a read path must be authorised');
+  }
+
+  let allowed = false;
+  try {
+    allowed = Boolean(await canReadDocument(documentId));
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) return restrictedAnnotationView();
 
   try {
     const document = await documentRepository.findById(documentId);
@@ -18,27 +38,15 @@ export async function readAnnotationView({ documentId, documentRepository, annot
 
     const annotations = await annotationRepository.listByDocument(documentId);
 
-    // Resolve who cast each shown verdict, so the macro can say "verified by X" instead of
-    // presenting a bare status. Only annotations the view actually shows, and only human
-    // statuses, are worth an events lookup. The verdict behind a status is the latest
-    // user event of that type; SQL events call the instant `createdAt`, the in-memory
-    // repository calls it `at`, so both are accepted.
+    // Only annotations the view actually shows are worth an events lookup.
     const shown = buildAnnotationView({ document, annotations });
-    const verdicts = {};
-    if (typeof annotationRepository.listEvents === 'function') {
-      for (const annotation of shown.annotations) {
-        if (!VERDICT_STATUSES.includes(annotation.status)) continue;
-        const events = await annotationRepository.listEvents(annotation.id);
-        const latest = [...events]
-          .reverse()
-          .find((event) => event.eventType === annotation.status && event.actorAccountId);
-        if (latest) {
-          verdicts[annotation.id] = { actorAccountId: latest.actorAccountId, at: latest.at ?? latest.createdAt };
-        }
-      }
+    const verdicts = await resolveVerdicts(shown.annotations, annotationRepository);
+    let links = [];
+    if (shown.annotations.length > 0 && typeof annotationRepository.listLinksForAnnotations === 'function') {
+      links = await annotationRepository.listLinksForAnnotations(shown.annotations.map((annotation) => annotation.id));
     }
 
-    return buildAnnotationView({ document, annotations, verdicts });
+    return buildAnnotationView({ document, annotations, verdicts, links });
   } catch (error) {
     if (isSchemaMissingError(error)) return buildAnnotationView({});
     throw error;

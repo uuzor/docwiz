@@ -14,7 +14,7 @@ import { connect } from '../support/forge-sql-client.js';
 const SQL_URL = process.env.DOCWIZ_SQL_URL;
 const skip = SQL_URL ? false : 'set DOCWIZ_SQL_URL to run against a live TiDB/MySQL server';
 
-const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
+const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
 const AT = new Date('2026-12-17T09:30:00.000Z');
 
 const state = {};
@@ -90,4 +90,11 @@ test('the per-space sum counts only that space and that UTC day', { skip }, asyn
     await state.usage.sumTokensForSpaceOnDay('solenym', { dayStart: new Date('2026-12-18T00:00:00.000Z') }),
     0,
   );
+});
+
+test('tokensBySpaceForDay returns the same day totals grouped by space', { skip }, async () => {
+  const totals = await state.usage.tokensBySpaceForDay({ dayStart: AT });
+
+  assert.deepEqual(totals, { solenym: 350, archive: 777 });
+  assert.deepEqual(await state.usage.tokensBySpaceForDay({ dayStart: new Date('2026-12-18T00:00:00.000Z') }), {});
 });

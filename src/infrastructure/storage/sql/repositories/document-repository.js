@@ -7,6 +7,8 @@ import {
   formatDbTimestamp,
   isDuplicateKeyError,
   parseDbTimestamp,
+  parseJsonStringArray,
+  serializeJsonStringArray,
   toInteger,
 } from '../mappers.js';
 
@@ -35,6 +37,7 @@ const COLUMNS = [
   'indexed_at',
   'last_analyzed_at',
   'updated_at',
+  'labels',
 ];
 
 const COLUMN_LIST = COLUMNS.join(', ');
@@ -55,9 +58,13 @@ const SELECT_BY_SPACE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = 
 // listing is "the space" is how a deleted page ends up cited. Only the sweep asks for them.
 const SELECT_BY_SPACE_ACTIVE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state <> 'trashed' ORDER BY document_id`;
 
-const SELECT_IDS_AFTER = `SELECT document_id FROM documents WHERE space_key = ? AND document_id > ? ORDER BY document_id`;
+const SELECT_IDS_BASE = `SELECT document_id FROM documents WHERE space_key = ? AND index_state <> 'trashed' AND document_id > ?`;
+const SELECT_IDS_AFTER = `${SELECT_IDS_BASE} ORDER BY document_id`;
+const SELECT_IDS_AFTER_BEFORE = `${SELECT_IDS_BASE} AND updated_at < ? ORDER BY document_id`;
 
 const SELECT_BY_SPACE_STATE = `SELECT ${COLUMN_LIST} FROM documents WHERE space_key = ? AND index_state = ? ORDER BY document_id`;
+
+export const SET_LABELS = `UPDATE documents SET labels = ? WHERE document_id = ?`;
 
 export const MARK_INDEXED = `UPDATE documents SET index_state = ?, indexed_at = ?, content_hash = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
 
@@ -65,6 +72,13 @@ export const MARK_ANALYZED = `UPDATE documents SET analyzed_version = ?, last_an
 
 export const MARK_TRASHED = `UPDATE documents SET index_state = ?, updated_at = ? WHERE document_id = ?`;
 export const MARK_STALE = `UPDATE documents SET index_state = ?, current_version = ?, updated_at = ? WHERE document_id = ?`;
+/**
+ * Coverage for the dashboard. "Stale" is a page whose current version is ahead of the one that
+ * was analyzed; "unanalyzed" is an indexed page with no analyzed version at all. Both are
+ * computed here rather than inferred from index_state, which only says what the crawl did.
+ */
+export const COVERAGE_BY_SPACE = `SELECT SUM(CASE WHEN index_state = 'trashed' THEN 1 ELSE 0 END) AS trashed, SUM(CASE WHEN index_state <> 'trashed' THEN 1 ELSE 0 END) AS live, SUM(CASE WHEN index_state = 'indexing' THEN 1 ELSE 0 END) AS indexing, SUM(CASE WHEN index_state <> 'trashed' AND analyzed_version IS NULL THEN 1 ELSE 0 END) AS unanalyzed, SUM(CASE WHEN index_state <> 'trashed' AND analyzed_version IS NOT NULL AND current_version > analyzed_version THEN 1 ELSE 0 END) AS stale, SUM(CASE WHEN index_state <> 'trashed' AND analyzed_version IS NOT NULL AND current_version <= analyzed_version THEN 1 ELSE 0 END) AS analyzed FROM documents WHERE space_key = ?`;
+
 export const COUNT_BY_STATE = `SELECT index_state, COUNT(*) AS total FROM documents WHERE space_key = ? GROUP BY index_state`;
 
 const MAX_LIMIT = 500;
@@ -89,6 +103,9 @@ export function toDocument(row) {
     indexedAt: parseDbTimestamp(row.indexed_at),
     lastAnalyzedAt: parseDbTimestamp(row.last_analyzed_at),
     updatedAt: parseDbTimestamp(row.updated_at),
+    // NULL means the labels were never read; '[]' means they were read and there are none. The
+    // difference drives the one-request backfill for pages indexed before labels were collected.
+    labels: row.labels === null || row.labels === undefined ? null : parseJsonStringArray(row.labels),
   };
 }
 
@@ -112,6 +129,7 @@ export function toRow(document) {
     indexed_at: document.indexedAt ? formatDbTimestamp(document.indexedAt) : null,
     last_analyzed_at: document.lastAnalyzedAt ? formatDbTimestamp(document.lastAnalyzedAt) : null,
     updated_at: formatDbTimestamp(document.updatedAt),
+    labels: serializeJsonStringArray(document.labels),
   };
 }
 
@@ -160,10 +178,21 @@ export class SqlDocumentRepository extends DocumentRepository {
     return (await this.run(`${query} ${bounded}`, [spaceKey])).map(toDocument);
   }
 
-  async listDocumentIds(spaceKey, { after = '', limit = 500 } = {}) {
+  async listDocumentIds(spaceKey, { after = '', limit = 500, updatedBefore = null } = {}) {
     const bounded = limitClause(limit, { fallback: 500, max: MAX_LIMIT });
-    const rows = await this.run(`${SELECT_IDS_AFTER} ${bounded}`, [spaceKey, String(after ?? '')]);
+    const rows = updatedBefore
+      ? await this.run(`${SELECT_IDS_AFTER_BEFORE} ${bounded}`, [
+          spaceKey,
+          String(after ?? ''),
+          formatDbTimestamp(assertInstant(updatedBefore, 'listDocumentIds updatedBefore')),
+        ])
+      : await this.run(`${SELECT_IDS_AFTER} ${bounded}`, [spaceKey, String(after ?? '')]);
     return rows.map((row) => String(row.document_id));
+  }
+
+  /** Labels only: a metadata refresh must not move `updated_at`, which is the page's edit time. */
+  async setLabels(documentId, { labels }) {
+    await this.run(SET_LABELS, [serializeJsonStringArray(labels), documentId]);
   }
 
   async markIndexed(documentId, { version, contentHash = null, at }) {
@@ -185,6 +214,21 @@ export class SqlDocumentRepository extends DocumentRepository {
     if (!Number.isInteger(version)) throw new TypeError('markStale needs an integer version');
     const stamp = formatDbTimestamp(assertInstant(at, 'markStale at'));
     await this.run(MARK_STALE, ['stale', version, stamp, documentId]);
+  }
+
+  async coverageBySpace(spaceKey) {
+    const rows = await this.run(COVERAGE_BY_SPACE, [spaceKey]);
+    const row = rows[0] ?? {};
+
+    // SUM over an empty space is NULL, not 0.
+    return {
+      live: Number(row.live ?? 0),
+      analyzed: Number(row.analyzed ?? 0),
+      stale: Number(row.stale ?? 0),
+      unanalyzed: Number(row.unanalyzed ?? 0),
+      indexing: Number(row.indexing ?? 0),
+      trashed: Number(row.trashed ?? 0),
+    };
   }
 
   async countByState(spaceKey) {

@@ -58,29 +58,17 @@ names that memory would have got wrong.
 
 | Scope | Verified by | Buys the customer | First used |
 |---|---|---|---|
-| `read:space:confluence` | lint: `GET /spaces`, `GET /spaces/{id}` | "Choose which spaces to index" — the corpus picker lists their spaces | wizard |
-| `read:page:confluence` | lint: `GET /pages`, `GET /pages/{id}`, `GET /pages/{id}/versions` | Annotations with exact text spans, plus drift detection when a page changes | crawl |
-| `read:confluence-content.all` | install accepted | Page bodies through the v1 content API, including storage-format bodies | crawl |
-| `search:confluence` | lint: `GET /wiki/rest/api/search` | Page counts in the wizard; CQL-driven reconciliation sweep | wizard, reconcile |
-| `read:confluence-user` | lint: `GET /wiki/rest/api/user` | Real authorship — account ID resolved to a display name, never AI-invented | analysis |
-| `read:graph:team:atlassian` | install accepted | Team-scoped corpus (decision B): "index the spaces my teams own" | wizard |
-| `read:graph:user:atlassian` | install accepted | Owner resolution and reviewer suggestions in the enrichment queue | enrichment |
-| `storage:app` | platform | Small mutable state: wizard progress, crawl checkpoints, feature flags | install |
+| `read:space:confluence` | lint: `GET /spaces`, `GET /spaces/{id}` | Choose which spaces to index; `.asUser()` picker lists only spaces the admin can open | settings |
+| `read:page:confluence` | lint: `GET /pages`, `GET /pages/{id}` | Exact text spans, labels, change detection and on-demand full quotes | crawl, analysis |
+| `read:confluence-user` | lint: `GET /wiki/rest/api/user` | Real authorship display — account ID resolved to a display name, never AI-invented | analysis/UI |
+| `read:confluence-content.summary` | required by page events | Keeps the corpus current after page create/update events | page events |
+| `write:jira-work` | Jira v3 issue create/remotelink, `.asUser()` | One-way explicit Jira task handoff; no Confluence writes | dashboard, Rovo |
 
-Manifest block:
-
-```yaml
-permissions:
-  scopes:
-    - read:space:confluence
-    - read:page:confluence
-    - read:confluence-content.all
-    - search:confluence
-    - read:confluence-user
-    - read:graph:team:atlassian
-    - read:graph:user:atlassian
-    - storage:app
-```
+The current `manifest.yml` requests the granular Confluence read scopes above, `read:confluence-user`,
+`read:confluence-content.summary`, and `write:jira-work`. It does **not** request
+`read:confluence-content.all`, `search:confluence`, `storage:app`, attachment scopes, or Teamwork
+Graph scopes. Teamwork Graph scopes return only after owner resolution has a user-visible
+feature; adding any scope is a major version and requires admin re-consent.
 
 ### 2.2 What we deliberately do not request
 
@@ -89,13 +77,19 @@ permissions:
 | `write:confluence-content` | We never modify customer pages. Annotations live in our storage and render through the macro. |
 | `delete:confluence-content` | No product feature needs it. A destructive scope in a hackathon app is a trust failure. |
 | `read:confluence-props` / `write:confluence-props` | Content properties would put our state inside the customer's page record. State lives in Forge SQL. |
-| `read:jira-work` / `write:jira-work` | Needed only by the "create Jira issue from annotation" action (Phase D). Deferred — see §2.3. |
+| `read:jira-work` | No project/issue-type picker exists yet; the Jira project key and issue type are typed into settings. |
+| `write:jira-work` | **Requested now** for the explicit one-way Jira handoff (create issue + remote link as the reviewer); it is the only Jira write, never automatic. |
+| `read:graph:*` | Owner/team resolution is not shipped; no Teamwork Graph scopes are requested until it has a user-visible feature. |
+| `write:confluence-content` | We never modify customer pages. Annotations live in our storage and render through the macro. |
+| `delete:confluence-content` | No product feature needs it. A destructive scope in a hackathon app is a trust failure. |
+| `read:confluence-props` / `write:confluence-props` | Content properties would put our state inside the customer's page record. State lives in Forge SQL. |
 | `readonly:content.attachment:confluence` | v1 ingests pages only (decision D9). Attachment support is designed for but not built — see `Architecture.md` §5.2 — so it lands as one planned major version instead of an emergency scope change mid-demo. |
 | `read:email-addresses` | We display names, never addresses. |
 | Any `admin` scope | Nothing in the product needs org administration. |
 
-The customer-facing claim that follows: **docwiz is read-only against their content.** That
-is only true if the list above stays empty, so it is worth enforcing in review.
+The customer-facing claim that follows: **docwiz is read-only against Confluence content.** The
+only external write is creating a Jira task when a reviewer explicitly asks; Jira owns assignment
+and task status, and Docwiz does not mirror them back.
 
 ### 2.3 Adding a scope is a breaking change
 
@@ -108,9 +102,10 @@ approval  This deployment triggers a major version upgrade ... Change due to sco
 Every scope addition forces a major version, and every major version forces each site admin
 to re-approve. That has two consequences:
 
-- The v1 scope set is fixed now, in one release. Do not trickle scopes in per feature.
-- Jira scopes ship in a single planned major release alongside the Rovo action, announced in
-  the settings page changelog — not silently, mid-quarter.
+- The Confluence read scope set is fixed; do not trickle scopes in per feature.
+- `write:jira-work` ships with the explicit Jira handoff in a major release, announced in the
+  settings page changelog — not silently, mid-quarter. Teamwork Graph scopes stay out until owner
+  resolution has a user-visible feature; adding them later is another major consent step.
 
 ---
 
@@ -157,7 +152,7 @@ version. It carries **no user context** — there is no principal to act as.
 | Crawling spaces | No corpus chosen, no consent given. Reading content before the admin opts in is the fastest way to lose their trust. |
 | LLM calls | Budget unknown, corpus unknown, and the hourly quota is site-wide — an install-time burst could starve real work. |
 | Teamwork Graph queries | TWG is user-scoped; the event has no principal, and missing scopes fail silently. |
-| Any write to customer content | We hold no write scopes at all. |
+| Any write to customer content | We hold no Confluence write scopes at all; the only write is an explicit Jira task create/remote link as the reviewer |
 | Queue fan-out | Keeps the handler inside the function timeout; work belongs to the wizard. |
 
 ### 3.4 Eventual consistency — the trap
@@ -344,7 +339,7 @@ Product consequences:
 
 ## 8. Implementation checklist (Phase A)
 
-- [ ] `permissions.scopes` set to the eight verified scopes; `forge lint` clean
+- [ ] `permissions.scopes` set to the current verified manifest scopes; `forge lint` clean
 - [ ] `on-install` trigger wired to `src/adapters/lifecycle/installed.handler`
 - [ ] Install handler: retry wrapper, idempotent upsert, schema check, config seed
 - [ ] `provisioning_state` column with the five states and transitions

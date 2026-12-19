@@ -1,0 +1,723 @@
+{
+  "generatedAt": "2026-12-18T16:45:01.550Z",
+  "model": "deepseek/deepseek-v4.1-flash-1214-free",
+  "aggregate": {
+    "totalFindings": 27,
+    "totalExpected": 20,
+    "truePositives": 14,
+    "precision": 0.5185185185185185,
+    "recall": 0.7,
+    "f1": 0.5957446808510639,
+    "violations": 0,
+    "byCategory": {
+      "decision": {
+        "findings": 4,
+        "expected": 2,
+        "truePositives": 2,
+        "precision": 0.5,
+        "recall": 1
+      },
+      "requirement": {
+        "findings": 8,
+        "expected": 6,
+        "truePositives": 4,
+        "precision": 0.5,
+        "recall": 0.6666666666666666
+      },
+      "risk": {
+        "findings": 5,
+        "expected": 4,
+        "truePositives": 3,
+        "precision": 0.6,
+        "recall": 0.75
+      },
+      "action": {
+        "findings": 5,
+        "expected": 4,
+        "truePositives": 2,
+        "precision": 0.4,
+        "recall": 0.5
+      },
+      "deadline": {
+        "findings": 4,
+        "expected": 2,
+        "truePositives": 2,
+        "precision": 0.5,
+        "recall": 1
+      },
+      "financial": {
+        "findings": 1,
+        "expected": 2,
+        "truePositives": 1,
+        "precision": 1,
+        "recall": 0.5
+      }
+    }
+  },
+  "documents": [
+    {
+      "documentId": "8200005",
+      "totalFindings": 4,
+      "totalExpected": 4,
+      "truePositives": 2,
+      "precision": 0.5,
+      "recall": 0.5,
+      "matched": [
+        {
+          "expectation": {
+            "category": "decision",
+            "priority": "critical",
+            "quote": "retire the bespoke index by 31 March 2027",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "75a1d6f7-bdf8-592d-a502-ffc93d600da5",
+            "category": "decision",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "We will adopt the managed search service and retire the bespoke index by 31 March 2027.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "11ea1f63433815377946349762bf487c48f32921f37649c8527ada5dd6c38d16"
+          }
+        },
+        {
+          "expectation": {
+            "category": "requirement",
+            "priority": "high",
+            "quote": "query latency must stay under 200 ms at p95",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "907fbd25-372f-5416-8b12-1f21c6cf0feb",
+            "category": "requirement",
+            "priority": "critical",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "The team must migrate 4.2 million documents, and query latency must stay under 200 ms at p95.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "3aaa6c01a2c95f4a2d2b4bfa7ff97b9010c8a864ea976d8eaa09f422c9cad77c"
+          }
+        }
+      ],
+      "falseNegatives": [
+        {
+          "category": "risk",
+          "priority": "high",
+          "quote": "Vendor lock-in",
+          "mustFind": true
+        },
+        {
+          "category": "action",
+          "priority": "medium",
+          "quote": "migrate 4.2 million documents",
+          "mustFind": true
+        }
+      ],
+      "falsePositives": [
+        {
+          "finding": {
+            "id": "3f7470dd-3df8-5c05-a97d-fc59e220e3fe",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.85,
+            "status": "needs_verification",
+            "quoteExcerpt": "Mitigation: keep the indexing contract behind an internal interface so the provider can be replaced.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "72726024629acede79db07d1f1ccb3738cc5919f8e793810e382c16542f0e5d8"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "709b27be-5dda-5eee-9699-548695f4b47c",
+            "category": "decision",
+            "priority": "medium",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "ADR-009 (build our own index) is superseded by this decision.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "9ac376b6be8e038e899e4b014e0da6f6c6ca3710a99e4ab206973e2d88acaa46"
+          },
+          "matchedNegativeExpectation": null
+        }
+      ],
+      "negativeMatches": 0,
+      "violations": [],
+      "file": "adr-014-search-index.json",
+      "model": "deepseek-v4.1-flash-1214"
+    },
+    {
+      "documentId": "8200003",
+      "totalFindings": 5,
+      "totalExpected": 4,
+      "truePositives": 2,
+      "precision": 0.4,
+      "recall": 0.5,
+      "matched": [
+        {
+          "expectation": {
+            "category": "risk",
+            "priority": "critical",
+            "quote": "the incident can recur until the pre-flight check ships",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "f68830f5-2be7-5629-9aa9-d65a6756d684",
+            "category": "risk",
+            "priority": "critical",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "The same job can be triggered manually from the admin console with no guardrail, so the incident can recur until the pre-flight check ships.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "b8ae48a48c843866f2bc37e35e6db69aa88545a5f8661255d0386efba465e873"
+          }
+        },
+        {
+          "expectation": {
+            "category": "action",
+            "priority": "high",
+            "quote": "Cap rebuild concurrency in code rather than relying on the runbook",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "7394a142-dd43-5f5e-846f-cb599dfb0e15",
+            "category": "action",
+            "priority": "medium",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Cap rebuild concurrency in code rather than relying on the runbook.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "28c2603d1450f6bb8c2a76e1f798464c5e7a1d6817130e62a9ff1a8b9be81cd9"
+          }
+        }
+      ],
+      "falseNegatives": [
+        {
+          "category": "action",
+          "priority": "high",
+          "quote": "Tomas to own the fix by 5 December 2026",
+          "mustFind": true
+        },
+        {
+          "category": "requirement",
+          "priority": "medium",
+          "quote": "refuses to start a rebuild above 3 workers",
+          "mustFind": true
+        }
+      ],
+      "falsePositives": [
+        {
+          "finding": {
+            "id": "049f4bee-65bf-568b-80a9-bc2e83c5bab2",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "The runbook specifies a maximum of 3 concurrent rebuild workers; the job ran with 12.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "264632d118be5647eacd2d5ae6e64b97d687b9d590b969b8981c89824d076eb6"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "8648ff47-26e0-5189-b33d-6e59ecb5ae62",
+            "category": "deadline",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "Tomas to own the fix by 5 December 2026.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "aa9f8fed86cb8354ea533fc8fc4a71508dd074ef1f579632ae81df4a721f0521"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "4d9b4d72-cac2-5583-8443-a47ad197848a",
+            "category": "action",
+            "priority": "medium",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Add a pre-flight check that refuses to start a rebuild above 3 workers.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "9c8d6ff7bf0f7b36e239de931a6d29ba2c6d3bc921eb4c8edc7f8f8567609722"
+          },
+          "matchedNegativeExpectation": null
+        }
+      ],
+      "negativeMatches": 0,
+      "violations": [],
+      "file": "incident-postmortem-2026-11.json",
+      "model": "deepseek-v4.1-flash-1214"
+    },
+    {
+      "documentId": "8200004",
+      "totalFindings": 4,
+      "totalExpected": 4,
+      "truePositives": 4,
+      "precision": 1,
+      "recall": 1,
+      "matched": [
+        {
+          "expectation": {
+            "category": "requirement",
+            "priority": "high",
+            "quote": "must complete the onboarding checklist within 5 working days of the start date",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "1533da07-f882-5fdd-afad-680f39f8152d",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Line managers must complete the onboarding checklist within 5 working days of the start date.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "26c86af8935f0923bc56d980da12bb55833701318aa712b363cbf13c7dda7d04"
+          }
+        },
+        {
+          "expectation": {
+            "category": "requirement",
+            "priority": "high",
+            "quote": "Equipment requests must be raised at least 10 working days before the start date",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "b2c5c55b-8eaf-5cf6-9fa6-0494eede6962",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Equipment requests must be raised at least 10 working days before the start date.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "bcd2beb0a8312dce0c3353b21b89c0a569555b43a78801d5d8279a439cecaea6"
+          }
+        },
+        {
+          "expectation": {
+            "category": "requirement",
+            "priority": "high",
+            "quote": "must be deleted 24 months after the start date",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "df75ac5b-e58a-5730-abd1-4b058affbb32",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "These records are restricted to People Operations and the line manager, and must be deleted 24 months after the start date.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "e107c6b7a717e105e2193b77bbace288c06080e473e90b1acebc53c8867223cf"
+          }
+        },
+        {
+          "expectation": {
+            "category": "decision",
+            "priority": "medium",
+            "quote": "We decided to move all onboarding checklists into Confluence templates",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "0f1ad7d0-1d42-5f9b-89bc-b91e5910ee8b",
+            "category": "decision",
+            "priority": "medium",
+            "confidence": 0.85,
+            "status": "needs_verification",
+            "quoteExcerpt": "We decided to move all onboarding checklists into Confluence templates, replacing the previous spreadsheet process.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "6ce060f63ba56029ce5ffba1d49443594aab14e76f00e92610d4a752b7889849"
+          }
+        }
+      ],
+      "falseNegatives": [],
+      "falsePositives": [],
+      "negativeMatches": 0,
+      "violations": [],
+      "file": "onboarding-policy.json",
+      "model": "deepseek-v4.1-flash-1214"
+    },
+    {
+      "documentId": "8200002",
+      "totalFindings": 8,
+      "totalExpected": 4,
+      "truePositives": 3,
+      "precision": 0.375,
+      "recall": 0.75,
+      "matched": [
+        {
+          "expectation": {
+            "category": "deadline",
+            "priority": "high",
+            "quote": "1 March 2027",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "0a735498-8e22-5425-82d4-89a9c2fa62d2",
+            "category": "deadline",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "Public launch is 1 March 2027.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "e2200a1f719a26046a895b6a614d0fe78f089a934a5d83965a5c8784553b0801"
+          }
+        },
+        {
+          "expectation": {
+            "category": "action",
+            "priority": "medium",
+            "quote": "pricing page owner",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "cd46a83d-920c-560f-95e2-3a044c1b6801",
+            "category": "action",
+            "priority": "medium",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "Marcus to confirm the pricing page owner by 20 December.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "0c5432364997fe63e74187e07dcddc6105a289276e5246b7269e8e1db276ec0b"
+          }
+        },
+        {
+          "expectation": {
+            "category": "risk",
+            "priority": "high",
+            "quote": "launch date is at risk",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "9c8095d6-7345-531c-ba8f-404044f2d19b",
+            "category": "risk",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "If pricing slips past January, the launch date is at risk.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "e919d7e202899b00509fdefcb54bc3e1000dd8e8f9a71469042cb119ff183ae2"
+          }
+        }
+      ],
+      "falseNegatives": [
+        {
+          "category": "financial",
+          "priority": "high",
+          "quote": "$120,000",
+          "mustFind": true
+        }
+      ],
+      "falsePositives": [
+        {
+          "finding": {
+            "id": "623cf696-92e3-521a-a9ce-e990ec934aea",
+            "category": "risk",
+            "priority": "critical",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "The landing page is blocked on the new pricing page, which has no owner yet.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "5c00a38aef9d26381cb7e89b58152db847aad7b65fbb55c9822120ed03046dd8"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "2d6b386b-186f-559b-bdf0-cd6eb373d464",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.85,
+            "status": "needs_verification",
+            "quoteExcerpt": "generate 400 qualified trials by the end of Q3",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "78686b5a37706af6eedd0752f13310ec61714ff5c0fb30bd1fe3b20e4a7d113b"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "da88a0a5-3033-5540-a9bb-11376c435a3d",
+            "category": "requirement",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Any spend above $120,000 requires finance approval.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "f09ab48257001cb9b9d272040c0978652bb1d71e1976d4dc72a8080f5665ee18"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "b22f03f6-1a12-51dd-b995-c73fa69aeb08",
+            "category": "deadline",
+            "priority": "high",
+            "confidence": 0.85,
+            "status": "needs_verification",
+            "quoteExcerpt": "Creative assets are due 12 January 2027.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "3e518e7a597c2762277f81a23a1108f7f852d6c91696511684d6bdc1e6e89cee"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "71812f9a-7894-5003-816f-e4a7ded400ab",
+            "category": "action",
+            "priority": "medium",
+            "confidence": 0.8,
+            "status": "needs_verification",
+            "quoteExcerpt": "Dana to brief the partner webinars agency.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "14d4571244f955ca1342e220323be86e3432d50449eebcf6b13f208fe651dd76"
+          },
+          "matchedNegativeExpectation": null
+        }
+      ],
+      "negativeMatches": 0,
+      "violations": [],
+      "file": "q3-campaign-brief.json",
+      "model": "deepseek-v4.1-flash-1214"
+    },
+    {
+      "documentId": "8200001",
+      "totalFindings": 6,
+      "totalExpected": 4,
+      "truePositives": 3,
+      "precision": 0.5,
+      "recall": 0.75,
+      "matched": [
+        {
+          "expectation": {
+            "category": "deadline",
+            "priority": "high",
+            "quote": "90 days written notice",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "fc18a04f-a3b7-5caf-968e-178864685d49",
+            "category": "deadline",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "renews automatically for successive 12-month terms unless either party gives 90 days written notice before the end of the current term",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "3dec07fb05284b75d2054ad3d660451c0511cb5f8693fa74922ed1e1cfd1d990"
+          }
+        },
+        {
+          "expectation": {
+            "category": "financial",
+            "priority": "high",
+            "quote": "$84,000",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "b16e7287-eecf-5346-928e-3b102d9bfac3",
+            "category": "financial",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "Annual subscription is $84,000, invoiced quarterly in advance.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "d80b46fedeced035f90a7f77e2638d141ed63323e2095cc8b28ff51dbcd270c4"
+          }
+        },
+        {
+          "expectation": {
+            "category": "risk",
+            "priority": "critical",
+            "quote": "liability cap",
+            "mustFind": true
+          },
+          "finding": {
+            "id": "c7265dd2-07e9-52ee-bf6d-2e161f9d6f63",
+            "category": "risk",
+            "priority": "critical",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "The total liability cap under clause 11 is $250,000, which is below our standard $1,000,000 threshold for data processing vendors.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "0ce64f8e4b68bd538d3f33873c1e289d4729c5bd52d8f95ab89ccebd93a3957e"
+          }
+        }
+      ],
+      "falseNegatives": [
+        {
+          "category": "requirement",
+          "priority": "high",
+          "quote": "security addendum",
+          "mustFind": true
+        }
+      ],
+      "falsePositives": [
+        {
+          "finding": {
+            "id": "653eab22-4b59-5670-94ef-004eff3898c7",
+            "category": "action",
+            "priority": "high",
+            "confidence": 0.95,
+            "status": "needs_verification",
+            "quoteExcerpt": "Security addendum v3 is still unsigned.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "d5dff6f56e417642d3021755e6f3d45eebf36eef2ba3a392bd0f744677bab0b2"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "7dcc9bd8-deb9-5666-ba78-65f05cff2a6f",
+            "category": "risk",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "Legal flagged that the sub-processor list was updated in October and has not been reviewed since.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "685dc172277d087eba6e92b3c879cd2b041d51d09081201785e563b9e92b3969"
+          },
+          "matchedNegativeExpectation": null
+        },
+        {
+          "finding": {
+            "id": "db8befca-3be6-5130-b91b-def2e49845e6",
+            "category": "decision",
+            "priority": "high",
+            "confidence": 0.9,
+            "status": "needs_verification",
+            "quoteExcerpt": "We decided to proceed with Northwind for the analytics pilot, pending the security addendum.",
+            "reason": null,
+            "nextStep": null,
+            "quoteHash": "be7b6421ef4767513ec3b299b7dea786247b321fcea578cf167ad2e5950c506a"
+          },
+          "matchedNegativeExpectation": {
+            "category": "decision",
+            "priority": "medium",
+            "quote": "proceed with Northwind",
+            "mustFind": false
+          }
+        }
+      ],
+      "negativeMatches": 1,
+      "violations": [],
+      "file": "vendor-agreement-2026.json",
+      "model": "deepseek-v4.1-flash-1214"
+    }
+  ],
+  "falsePositiveExamples": [
+    {
+      "documentId": "8200005",
+      "category": "requirement",
+      "quote": "Mitigation: keep the indexing contract behind an internal interface so the provider can be replaced.",
+      "confidence": 0.85,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200005",
+      "category": "decision",
+      "quote": "ADR-009 (build our own index) is superseded by this decision.",
+      "confidence": 0.9,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200003",
+      "category": "requirement",
+      "quote": "The runbook specifies a maximum of 3 concurrent rebuild workers; the job ran with 12.",
+      "confidence": 0.9,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200003",
+      "category": "deadline",
+      "quote": "Tomas to own the fix by 5 December 2026.",
+      "confidence": 0.9,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200003",
+      "category": "action",
+      "quote": "Add a pre-flight check that refuses to start a rebuild above 3 workers.",
+      "confidence": 0.95,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200002",
+      "category": "risk",
+      "quote": "The landing page is blocked on the new pricing page, which has no owner yet.",
+      "confidence": 0.95,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200002",
+      "category": "requirement",
+      "quote": "generate 400 qualified trials by the end of Q3",
+      "confidence": 0.85,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200002",
+      "category": "requirement",
+      "quote": "Any spend above $120,000 requires finance approval.",
+      "confidence": 0.95,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200002",
+      "category": "deadline",
+      "quote": "Creative assets are due 12 January 2027.",
+      "confidence": 0.85,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200002",
+      "category": "action",
+      "quote": "Dana to brief the partner webinars agency.",
+      "confidence": 0.8,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200001",
+      "category": "action",
+      "quote": "Security addendum v3 is still unsigned.",
+      "confidence": 0.95,
+      "negativeExpectation": null
+    },
+    {
+      "documentId": "8200001",
+      "category": "risk",
+      "quote": "Legal flagged that the sub-processor list was updated in October and has not been reviewed since.",
+      "confidence": 0.9,
+      "negativeExpectation": null
+    }
+  ],
+  "violationExamples": []
+}

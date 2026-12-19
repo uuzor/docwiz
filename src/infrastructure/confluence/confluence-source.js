@@ -20,12 +20,49 @@ import { storageToText } from './storage-text.js';
 const API = '/wiki/api/v2';
 
 export class ConfluenceSource extends DocumentSource {
-  constructor({ request = defaultRequest, pageSize = 50 } = {}) {
+  constructor({ request = defaultRequest, userRequest = defaultUserRequest, pageSize = 50 } = {}) {
     super();
     this.request = request;
+    this.userRequest = userRequest;
     this.pageSize = pageSize;
     this.spaceKeys = new Map();
     this.spaceIds = new Map();
+  }
+
+  /**
+   * The spaces the signed-in user can see, for the settings picker. Deliberately
+   * `.asUser()`: the app's own identity can list more spaces than the admin opening
+   * settings is allowed to see, and offering those in a picker would leak their keys.
+   * Background indexing still runs `.asApp()` via `listDocuments`.
+   *
+   * Returns `{ items, nextCursor }` like the other listing methods. The walk is capped
+   * at about 2,500 spaces (10 x 250, the v2 maximum per request) so a huge site cannot
+   * hold a 25-second resolver open; `nextCursor` stays non-null when the cap cut the list.
+   */
+  async listSpaces(cursor = null) {
+    const items = [];
+    let next = cursor;
+
+    for (let pageCount = 0; pageCount < 10; pageCount += 1) {
+      const query = new URLSearchParams({ limit: '250', status: 'current' });
+      if (next) query.set('cursor', next);
+
+      const page = await this.userRequest(`${API}/spaces?${query}`);
+      for (const item of page?.results ?? []) {
+        if (!item?.key) continue;
+        items.push({
+          spaceId: String(item.id ?? ''),
+          spaceKey: String(item.key),
+          name: item.name ? String(item.name) : String(item.key),
+          type: item.type ? String(item.type) : null,
+        });
+      }
+
+      next = cursorFrom(page?._links?.next);
+      if (!next) break;
+    }
+
+    return { items, nextCursor: next };
   }
 
   async listDocuments(spaceKey, cursor = null) {
@@ -64,9 +101,46 @@ export class ConfluenceSource extends DocumentSource {
       bodyStorage,
       author: toAuthor(page),
       authorSource: 'version_history',
-      // Labels are not used by the pipeline; fetching them would be a second request per page.
-      labels: [],
+      labels: await this.fetchLabels(documentId),
     };
+  }
+
+  /**
+   * Page labels, as Confluence reports them. One extra request per page fetch, paid only when the
+   * body was fetched anyway (a version bump or a first crawl), and the result feeds the sensitivity
+   * chip: `confidential`, `pii`, `legal`, `draft`.
+   *
+   * A failed label read returns no labels instead of failing the analysis. The findings are the
+   * product; the chip is derived metadata, and a transient error here must not cost a page its
+   * analysis. The absence is honest — no label was read, so nothing is claimed.
+   *
+   * Personal (`my`) labels are skipped: they are per-user, so reading them as the app would only
+   * ever report the app's own, and a restriction one person added for themselves is not a page
+   * policy.
+   */
+  async fetchLabels(documentId) {
+    const labels = [];
+    let path = `${API}/pages/${encodeURIComponent(documentId)}/labels?limit=250`;
+
+    // Labels are few in practice; the cap exists so a pathological page cannot hold the consumer
+    // open request after request.
+    for (let page = 0; path && page < 5; page += 1) {
+      let response;
+      try {
+        response = await this.request(path);
+      } catch {
+        return labels;
+      }
+
+      for (const label of response?.results ?? []) {
+        if (label?.prefix === 'my') continue;
+        if (typeof label?.name === 'string' && label.name !== '') labels.push(label.name);
+      }
+
+      path = response?._links?.next ?? null;
+    }
+
+    return labels;
   }
 
   extractText(snapshot) {
@@ -139,19 +213,36 @@ function cursorFrom(nextLink) {
 }
 
 async function defaultRequest(path) {
+  // Background work (crawl, analysis) has no user context, so it runs as the app.
+  return requestAs('asApp', path);
+}
+
+async function defaultUserRequest(path) {
+  // Settings resolvers run with a user context; the space picker must only show spaces
+  // that user can actually open.
+  return requestAs('asUser', path);
+}
+
+async function requestAs(identity, path) {
   // `api` is the default export, and requestConfluence only accepts a Route: a raw string throws
   // "You must create your route using the 'route' export". The path is built here from a fixed
   // base and encoded parameters, so wrapping it is safe; it never contains caller input.
   const { default: api, assumeTrustedRoute } = await import('@forge/api');
-  const response = await api
-    .asApp()
-    .requestConfluence(assumeTrustedRoute(path), { headers: { Accept: 'application/json' } });
+  const response = await api[identity]().requestConfluence(assumeTrustedRoute(path), {
+    headers: { Accept: 'application/json' },
+  });
 
   if (!response.ok) {
     // The body carries the reason (deprecated endpoint, missing scope, wrong route). Without it a
-    // 4xx here is indistinguishable from any other failure in the logs.
+    // 4xx here is indistinguishable from any other failure in the logs. The status is attached as
+    // data too, so callers can treat a deleted page (404) as terminal rather than retrying it.
     const detail = await response.text().catch(() => '');
-    throw new Error(`Confluence request failed with ${response.status} for ${path}: ${String(detail).slice(0, 300)}`);
+    const error = new Error(
+      `Confluence request failed with ${response.status} for ${path}: ${String(detail).slice(0, 300)}`,
+    );
+    error.status = response.status;
+    error.code = response.status === 404 ? 'page_not_found' : 'confluence_request_failed';
+    throw error;
   }
   return response.json();
 }

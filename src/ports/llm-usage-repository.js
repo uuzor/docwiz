@@ -23,10 +23,19 @@ export class LlmUsageRepository {
   async sumTokensForSpaceOnDay(_spaceKey, _options = {}) {
     throw new Error('sumTokensForSpaceOnDay not implemented');
   }
+
+  /**
+   * Tokens (in + out) per space for the UTC day containing `dayStart`, keyed by space key.
+   * One grouped query for the settings screen's usage line, rather than one query per space.
+   * @returns {Promise<Record<string, number>>}
+   */
+  async tokensBySpaceForDay(_options = {}) {
+    throw new Error('tokensBySpaceForDay not implemented');
+  }
 }
 
 export function assertLlmUsageRepository(repository) {
-  const required = ['record', 'sumTokensForSpaceOnDay'];
+  const required = ['record', 'sumTokensForSpaceOnDay', 'tokensBySpaceForDay'];
   const missing = required.filter((method) => typeof repository?.[method] !== 'function');
   if (missing.length > 0) throw new TypeError(`LlmUsageRepository is missing: ${missing.join(', ')}`);
   return repository;

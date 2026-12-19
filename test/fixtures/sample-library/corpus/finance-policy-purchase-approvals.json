@@ -1,0 +1,15 @@
+{
+  "documentId": "5341232",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Finance Policy — Purchase Approvals",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:16.793Z",
+  "labels": [],
+  "bodyStorage": "<h2>Approval thresholds</h2><p>Any purchase over $25,000 requires approval from two budget holders. The delegated approval limit for team leads is $5,000.</p>\n<h2>Requirements</h2><p>Purchase orders must be raised before the supplier invoice is processed.</p>\n<h2>Compliance risk</h2><p>Split purchases to avoid approval thresholds are a compliance breach.</p>\n<h2>Actions</h2><p>Finance to publish the updated approval matrix by 15 January 2027.</p>"
+}

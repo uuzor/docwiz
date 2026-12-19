@@ -26,24 +26,26 @@ test('migration operations are ordered, unique and permanent-looking', () => {
   });
 });
 
-test('every DDL statement is a single parseable MySQL CREATE TABLE', () => {
+test('every DDL statement is a single parseable MySQL statement', () => {
   for (const { operationName, ddl, ast } of parsed) {
-    assert.equal(ast.type, 'create', operationName);
-    assert.equal(ast.keyword, 'table', operationName);
+    // Later migrations alter a table the earlier ones created; anything else is a mistake.
+    assert.ok(['create', 'alter'].includes(ast.type), `${operationName} is a ${ast.type}`);
+    if (ast.type === 'create') assert.equal(ast.keyword, 'table', operationName);
     assert.ok(!ddl.includes(';'), `${operationName} must be one statement with no terminator`);
   }
 });
 
 test('schema obeys Forge SQL constraints (no foreign keys)', () => {
-  for (const { operationName, ddl } of parsed) {
+  for (const { operationName, ddl, ast } of parsed) {
     assert.doesNotMatch(ddl, /foreign\s+key/i, `${operationName} uses a foreign key`);
     assert.doesNotMatch(ddl, /\bon\s+delete\b/i, `${operationName} uses a cascade`);
-    assert.match(ddl, /PRIMARY\s+KEY/i, `${operationName} has no primary key`);
+    if (ast.type === 'create') assert.match(ddl, /PRIMARY\s+KEY/i, `${operationName} has no primary key`);
   }
 });
 
 test('no primary key column is nullable, which MySQL and TiDB reject outright', () => {
   for (const { operationName, ast } of parsed) {
+    if (ast.type !== 'create') continue;
     const columns = new Map();
     const primaryKey = [];
 
@@ -67,7 +69,7 @@ test('no primary key column is nullable, which MySQL and TiDB reject outright', 
 });
 
 test('all expected tables exist exactly once', () => {
-  const tables = parsed.map(({ ast }) => ast.table[0].table);
+  const tables = parsed.filter(({ ast }) => ast.type === 'create').map(({ ast }) => ast.table[0].table);
   assert.equal(new Set(tables).size, tables.length, 'a table is created twice');
 
   for (const table of [

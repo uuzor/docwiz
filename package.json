@@ -15,7 +15,9 @@
     "test:integration": "node --env-file-if-exists=.env --test test/integration/*.test.js",
     "analyze:live": "node --env-file-if-exists=.env scripts/analyze-live.js",
     "ab": "node --env-file-if-exists=.env scripts/ab-experiment.js",
-    "persist:demo": "node --env-file-if-exists=.env scripts/analyze-persist.js"
+    "persist:demo": "node --env-file-if-exists=.env scripts/analyze-persist.js",
+    "eval:golden": "node --env-file-if-exists=.env scripts/evaluate-golden.js",
+    "eval:library": "node --env-file-if-exists=.env scripts/evaluate-library.js"
   },
   "devDependencies": {
     "mysql2": "^3.27.0",

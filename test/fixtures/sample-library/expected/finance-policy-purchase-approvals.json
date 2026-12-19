@@ -1,0 +1,32 @@
+{
+  "documentId": "5341232",
+  "title": "Finance Policy \u2014 Purchase Approvals",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "financial",
+      "priority": "high",
+      "quote": "any purchase over $25,000 requires approval from two budget holders"
+    },
+    {
+      "category": "financial",
+      "priority": "medium",
+      "quote": "delegated approval limit for team leads is $5,000"
+    },
+    {
+      "category": "requirement",
+      "priority": "medium",
+      "quote": "purchase orders must be raised before the supplier invoice is processed"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "split purchases to avoid approval thresholds are a compliance breach"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "finance to publish the updated approval matrix by 15 january 2027"
+    }
+  ]
+}

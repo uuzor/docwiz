@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { EXCLUDED_SPACES_KEY } from '../src/core/corpus.js';
-import { indexSpace, cursorKey, retireVanishedDocuments } from '../src/core/use-cases/index-space.js';
+import { indexSpace, cursorKey, retireVanishedDocuments, stopKey } from '../src/core/use-cases/index-space.js';
 import { storageToText } from '../src/infrastructure/confluence/storage-text.js';
 import { DocumentSource } from '../src/ports/content-port.js';
 import {
@@ -233,7 +233,7 @@ test('a page that vanished from the listing is marked trashed, not left to be ci
   await h.run();
 
   h.source.remove('page-3');
-  const result = await h.run();
+  const result = await h.run({ now: new Date(NOW.getTime() + 3_600_000) });
 
   assert.equal(result.retired, 1);
   assert.equal((await h.documents.findById('page-3')).indexState, 'trashed');
@@ -241,6 +241,30 @@ test('a page that vanished from the listing is marked trashed, not left to be ci
   const active = await h.documents.listBySpace('solenym');
   assert.deepEqual(active.map((row) => row.documentId).sort(), ['page-1', 'page-2', 'page-4', 'page-5']);
   assert.equal((await h.spaces.get('solenym')).documentsIndexed, 4, 'the count is pages in the corpus, not pages seen');
+});
+
+test('a page created during the crawl is not retired for missing the listing', async () => {
+  const h = harness({ source: new PagingSource({ pages: 3 }) });
+  await h.run();
+
+  const runStart = new Date(NOW.getTime() + 3_600_000);
+  // Written by the analysis path while the sweep runs: the row exists, the listing
+  // that began before the page did cannot have seen it, and that is not deletion.
+  await h.documents.upsert({
+    documentId: 'page-new',
+    spaceKey: 'solenym',
+    spaceId: '4063244',
+    currentVersion: 1,
+    indexState: 'indexed',
+    updatedAt: runStart,
+  });
+  h.source.remove('page-2');
+
+  const result = await h.run({ now: runStart });
+
+  assert.equal(result.retired, 1, 'only the genuinely vanished page is retired');
+  assert.equal((await h.documents.findById('page-2')).indexState, 'trashed');
+  assert.equal((await h.documents.findById('page-new')).indexState, 'indexed');
 });
 
 test('a resumed run retires nothing, because it has not seen the rest of the space', async () => {
@@ -273,11 +297,11 @@ test('a restored page is indexed again and leaves the trashed state', async () =
   await h.run();
 
   h.source.remove('page-2');
-  await h.run();
+  await h.run({ now: new Date(NOW.getTime() + 3_600_000) });
   assert.equal((await h.documents.findById('page-2')).indexState, 'trashed');
 
   h.source.ids = ['page-1', 'page-2'];
-  const restored = await h.run();
+  const restored = await h.run({ now: new Date(NOW.getTime() + 7_200_000) });
 
   assert.equal(restored.indexed, 1);
   assert.equal((await h.documents.findById('page-2')).indexState, 'indexed');
@@ -292,7 +316,7 @@ test('retirement pages through the whole space, not just the first page of ids',
     spaceKey: 'solenym',
     seen: new Set(['page-1', 'page-5']),
     documentRepository: h.documents,
-    now: NOW,
+    now: new Date(NOW.getTime() + 3_600_000),
     pageSize: 2,
   });
 
@@ -317,4 +341,24 @@ test('an empty listing retires nothing, because it is also what a broken listing
   assert.equal(result.complete, true);
   assert.equal(result.retired, 0);
   assert.equal((await h.documents.listBySpace('solenym')).length, 3, 'a glitch must not wipe the corpus');
+});
+
+test('Stop halts at the next page of results and keeps the cursor for a resume', async () => {
+  const h = harness({ source: new PagingSource({ pages: 5, pageSize: 2 }) });
+
+  // The stop flag is set by the settings screen; the crawl reads it between listing pages.
+  await h.config.set(stopKey('solenym'), '1');
+  const result = await h.run();
+
+  assert.equal(result.stopped, true);
+  assert.equal(result.complete, false);
+  assert.equal(result.indexed, 0, 'a stopped run indexes nothing rather than half a page');
+  assert.equal(await h.config.get(cursorKey('solenym')), null, 'the cursor still points at the head');
+  assert.equal((await h.documents.listBySpace('solenym')).length, 0);
+
+  // Clearing the flag resumes from the same place and finishes the space.
+  await h.config.set(stopKey('solenym'), '0');
+  const resumed = await h.run();
+  assert.equal(resumed.indexed, 5);
+  assert.equal(resumed.complete, true);
 });

@@ -6,7 +6,9 @@ import { assertInstant } from './instant.js';
  * queues another model call.
  *
  * Enforcement scope, stated plainly: the gate lives in `enqueueAnalysis`, the automatic
- * page-event path. A user clicking "Analyze this page" in the macro bypasses it on
+ * page-event path, and it gates only the *model call*: an over-budget event still queues
+ * an index-only job that refreshes the corpus for free. A user clicking "Analyze this
+ * page" in the macro bypasses it on
  * purpose — the same way the manual path bypasses the excluded-spaces list — because a
  * human explicitly asking for one page is not unattended spending. That spend is still
  * recorded in the ledger, so it is visible and counts against the next automatic call.

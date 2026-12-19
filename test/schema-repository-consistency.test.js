@@ -24,13 +24,14 @@ function tableOf(ast) {
   return ast.table?.[0]?.table ?? ast.from?.[0]?.table ?? null;
 }
 
+/** Column references as {table, column}; `table` is null when the statement leaves it implicit. */
 function columnsIn(node) {
   const found = [];
   const visit = (current) => {
     if (!current || typeof current !== 'object') return;
     if (Array.isArray(current)) return current.forEach(visit);
     if (current.type === 'column_ref' && current.column && current.column !== '*') {
-      found.push(current.column);
+      found.push({ table: current.table ?? null, column: current.column });
     }
     Object.values(current).forEach(visit);
   };
@@ -42,8 +43,22 @@ function columnsIn(node) {
 function schemaFromMigrations() {
   const schema = new Map();
 
-  for (const [, ddl] of MIGRATIONS) {
+  for (const [operationName, ddl] of MIGRATIONS) {
     const ast = single(ddl);
+
+    // A later migration can add columns to a table an earlier one created. The derived schema has
+    // to apply those too, or a repository writing a new column would look like it writes nothing.
+    if (ast.type === 'alter') {
+      const entry = schema.get(tableOf(ast));
+      assert.ok(entry, `${operationName} alters unknown table ${tableOf(ast)}`);
+      for (const definition of ast.expr ?? []) {
+        if (definition.resource === 'column' && definition.action === 'add') {
+          entry.columns.add(definition.column.column);
+        }
+      }
+      continue;
+    }
+
     const columns = new Set();
     const primaryKey = [];
 
@@ -88,8 +103,13 @@ test('every column a repository statement touches exists in the DDL', () => {
     const ast = single(query);
     const known = schema.get(tableOf(ast))?.columns ?? new Set();
 
-    for (const column of columnsIn(ast)) {
-      assert.ok(known.has(column), `${name} uses ${tableOf(ast)}.${column}, which the DDL does not define`);
+    const aliases = new Set((ast.columns ?? []).map((entry) => entry.as).filter(Boolean));
+
+    for (const { table, column } of columnsIn(ast)) {
+      if (!table && aliases.has(column)) continue;
+      const owner = table ?? tableOf(ast);
+      const defined = table ? (schema.get(owner)?.columns ?? new Set()) : known;
+      assert.ok(defined.has(column), `${name} uses ${owner}.${column}, which the DDL does not define`);
     }
   }
 });
@@ -134,7 +154,7 @@ test('UPDATE statements filter on the primary key', () => {
     if (!query.startsWith('UPDATE')) continue;
     const ast = single(query);
     const { primaryKey } = schema.get(tableOf(ast));
-    const filtered = columnsIn(ast.where);
+    const filtered = columnsIn(ast.where).map((ref) => ref.column);
 
     assert.ok(
       primaryKey.some((key) => filtered.includes(key)),
@@ -150,7 +170,7 @@ test('SELECT statements are bounded by a LIMIT or keyed by the primary key', () 
     if (ast.limit) continue;
 
     const { primaryKey } = schema.get(tableOf(ast));
-    const filtered = columnsIn(ast.where);
+    const filtered = columnsIn(ast.where).map((ref) => ref.column);
     const aggregated = ast.columns.every((column) => column.expr?.type === 'aggr_func');
     const grouped = Boolean(ast.groupby);
 

@@ -1,0 +1,15 @@
+{
+  "documentId": "4915227",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Q3 Launch Plan — Northwind Migration",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:10.499Z",
+  "labels": [],
+  "bodyStorage": "<h2>Objective</h2><p>Migrate the billing ledger to the Northwind platform without interrupting customer invoicing.</p>\n<h2>Decision</h2><p>We will migrate the billing ledger to the Northwind platform in March 2027 and retire the legacy reconciliation job in the same quarter.</p>\n<h2>Budget</h2><p>The approved migration budget is $240,000, including a $40,000 contingency reserve.</p>\n<h2>Requirements</h2><p>The migration must keep p99 latency below 150 ms during peak hours. Every migration step must be reversible within 30 minutes.</p>\n<h2>Deadlines</h2><p>Cutover must complete before 31 March 2027. The final cutover checklist is due on 10 March 2027.</p>\n<h2>Risks</h2><p>If the sandbox refresh slips past 15 February, cutover will miss the Q1 window. The historical reconciliation workstream currently has no confirmed owner.</p>\n<h2>Actions</h2><p>Priya Raman to confirm the rollback plan by 20 January 2027. Dana Okafor to brief the support team on the new invoice flow.</p>\n<h2>Open questions</h2><p>It is still unclear who owns the historical reconciliation workstream.</p>"
+}

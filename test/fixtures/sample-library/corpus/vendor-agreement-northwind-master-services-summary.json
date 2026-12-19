@@ -1,0 +1,15 @@
+{
+  "documentId": "5799959",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Vendor Agreement — Northwind Master Services Summary",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:11.710Z",
+  "labels": [],
+  "bodyStorage": "<h2>Commercial terms</h2><p>The annual subscription fee is $180,000 with a 4% uplift on renewal. Late payment interest accrues at 1.5% per month.</p>\n<h2>Term and termination</h2><p>Either party may terminate for convenience with 90 days written notice. The initial term ends on 1 July 2027.</p>\n<h2>Obligations</h2><p>The supplier must maintain SOC 2 Type II certification for the term. The supplier must notify the customer of any security incident within 48 hours.</p>\n<h2>Liability</h2><p>The liability cap is limited to fees paid in the previous 12 months, except for breaches of confidentiality.</p>"
+}

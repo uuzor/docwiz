@@ -174,7 +174,7 @@ test('a draft is refused without creating a job row', async () => {
   assert.equal(jobRepository.rows.size, 0);
 });
 
-test('a space at its daily token budget is refused before the job is claimed', async () => {
+test('a space at its daily token budget queues an index-only job instead of a model call', async () => {
   const { pushed, run, jobRepository } = harness({
     config: { 'analysis.daily_token_budget': '1000' },
     llmUsageRepository: await seededUsage(1000),
@@ -182,22 +182,75 @@ test('a space at its daily token budget is refused before the job is claimed', a
 
   const result = await run(pageEvent());
 
-  assert.equal(result.queued, false);
+  assert.equal(result.queued, true, 'indexing is free, so the page is still seen');
+  assert.equal(result.indexOnly, true);
   assert.equal(result.reason, 'budget_exceeded');
   assert.equal(result.usedTokens, 1000);
   assert.equal(result.budgetTokens, 1000);
-  assert.equal(pushed.length, 0);
-  assert.equal(jobRepository.rows.size, 0, 'budget refusal must not burn the version: tomorrow can still claim it');
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0].body.indexOnly, true);
+  const [job] = [...jobRepository.rows.values()];
+  assert.equal(job.kind, 'index', 'the job is recorded as index work, not analysis');
+});
+
+test('an over-budget index-only job does not burn the version’s analysis claim', async () => {
+  const documents = new InMemoryDocumentRepository();
+  const jobRepository = new InMemoryJobRepository();
+  const configRepository = new InMemoryConfigRepository({ 'analysis.daily_token_budget': '0' });
+  const llmUsageRepository = await seededUsage(0);
+  const pushed = [];
+  const queue = { push: async (message) => pushed.push(message) };
+  const deps = { queue, documentRepository: documents, jobRepository, configRepository, llmUsageRepository };
+
+  const first = await enqueueAnalysis(pageEvent(), deps);
+  assert.equal(first.indexOnly, true);
+
+  await configRepository.set('analysis.daily_token_budget', '1000000');
+  const second = await enqueueAnalysis(pageEvent(), deps);
+
+  assert.equal(second.queued, true);
+  assert.equal(second.indexOnly, undefined, 'a budget-permitting event runs real analysis');
+  assert.notEqual(second.jobId, first.jobId, 'index-only and analysis jobs live in separate id namespaces');
+  assert.equal(pushed.length, 2);
+});
+
+test('an over-budget event for an already analyzed version still refreshes the corpus', async () => {
+  const { run, pushed } = harness({
+    config: { 'analysis.daily_token_budget': '1000' },
+    llmUsageRepository: await seededUsage(1000),
+    documents: [
+      {
+        documentId: '4063482',
+        sourceKind: 'page',
+        spaceKey: 'solenym',
+        spaceId: '32901',
+        title: 'solenym',
+        currentVersion: 4,
+        analyzedVersion: 4,
+        indexState: 'indexed',
+        indexedAt: new Date(AT),
+        updatedAt: new Date(AT),
+      },
+    ],
+  });
+
+  const result = await run(pageEvent({ version: 4 }));
+
+  assert.equal(result.queued, true);
+  assert.equal(result.indexOnly, true);
+  assert.equal(pushed[0].body.indexOnly, true, 'already-analyzed only skips the model path, not the free one');
 });
 
 test('without a configured budget the gate does not engage, however much was spent', async () => {
   const { run } = harness({ llmUsageRepository: await seededUsage(999_999) });
 
-  assert.equal((await run(pageEvent())).queued, true);
+  const result = await run(pageEvent());
+  assert.equal(result.queued, true);
+  assert.equal(result.indexOnly, undefined);
 });
 
 test('a per-space budget of zero stops automatic analysis for that space only', async () => {
-  const { run } = harness({
+  const { run, pushed } = harness({
     config: {
       'analysis.daily_token_budget': '500000',
       'analysis.daily_token_budget:solenym': '0',
@@ -208,6 +261,8 @@ test('a per-space budget of zero stops automatic analysis for that space only', 
   const result = await run(pageEvent());
   assert.equal(result.reason, 'budget_exceeded');
   assert.equal(result.budgetTokens, 0);
+  assert.equal(result.indexOnly, true);
+  assert.equal(pushed[0].body.indexOnly, true);
 });
 
 test('a spaceless event fails open instead of throwing against the ledger', async () => {

@@ -1,0 +1,15 @@
+{
+  "documentId": "5013529",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Architecture Note — Ledger Service Migration",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:15.230Z",
+  "labels": [],
+  "bodyStorage": "<h2>Decision</h2><p>The ledger service will move to the managed event bus in Q2 2027.</p>\n<h2>Requirements</h2><p>Dual writes must remain enabled until reconciliation shows zero variance for 30 days.</p>\n<h2>Risks</h2><p>The current event schema has no version field, which could break replay during the migration.</p>\n<h2>Dependencies</h2><p>The migration depends on the security review of the event bus.</p>\n<h2>Actions</h2><p>Marcus Lee to add schema versioning before the migration begins.</p>"
+}

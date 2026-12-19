@@ -1,6 +1,6 @@
 import { sql as defaultSql } from '@forge/sql';
 
-import { CorpusRepository } from '../../../../ports/corpus-repository.js';
+import { CorpusRepository, RETAINED_VERSIONS } from '../../../../ports/corpus-repository.js';
 import { isDuplicateKeyError, formatDbTimestamp, parseDbTimestamp, toInteger } from '../mappers.js';
 import { limitClause } from '../limit.js';
 import { assertInstant } from '../../../../core/instant.js';
@@ -53,6 +53,7 @@ export const MAX_BLOCK_TEXT = 4000;
 
 export const INSERT_BLOCK = `INSERT INTO document_blocks (${BLOCK_COLUMNS.join(', ')}) VALUES (${BLOCK_COLUMNS.map(() => '?').join(', ')})`;
 export const DELETE_BLOCKS = `DELETE FROM document_blocks WHERE document_id = ? AND version_number = ?`;
+export const PRUNE_BLOCKS = `DELETE FROM document_blocks WHERE document_id = ? AND version_number < ?`;
 // Forge rejects a placeholder in LIMIT (ERROR 1210), so the bound is inlined as a
 // clamped integer at call time (see ../limit.js). The exported statements carry the
 // fallback bound so the schema-consistency parser still sees a bounded SELECT.
@@ -61,6 +62,7 @@ export const SELECT_BLOCKS = `${SELECT_BLOCKS_BASE} LIMIT 200`;
 
 export const INSERT_LINK = `INSERT INTO document_links (${LINK_COLUMNS.join(', ')}) VALUES (${LINK_COLUMNS.map(() => '?').join(', ')})`;
 export const DELETE_LINKS = `DELETE FROM document_links WHERE document_id = ? AND version_number = ?`;
+export const PRUNE_LINKS = `DELETE FROM document_links WHERE document_id = ? AND version_number < ?`;
 const SELECT_LINKS_BASE = `SELECT ${LINK_COLUMNS.join(', ')} FROM document_links WHERE document_id = ? AND version_number = ?`;
 export const SELECT_LINKS = `${SELECT_LINKS_BASE} LIMIT 200`;
 
@@ -115,6 +117,15 @@ export class SqlCorpusRepository extends CorpusRepository {
         link.relation ?? 'references',
         link.resolved ? 1 : 0,
       ]);
+    }
+
+    // Retention: drop block/link rows for versions older than the retained window.
+    // Runs after the inserts so a failed write keeps the previous versions intact
+    // rather than pruning first and writing nothing.
+    const pruneBefore = versionNumber - (RETAINED_VERSIONS - 1);
+    if (pruneBefore > 0) {
+      await this.run(PRUNE_BLOCKS, [documentId, pruneBefore]);
+      await this.run(PRUNE_LINKS, [documentId, pruneBefore]);
     }
 
     return { blocks: blocks.length, links: links.length };

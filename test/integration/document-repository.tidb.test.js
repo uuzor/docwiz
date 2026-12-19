@@ -16,7 +16,7 @@ import { connect } from '../support/forge-sql-client.js';
 const SQL_URL = process.env.DOCWIZ_SQL_URL;
 const skip = SQL_URL ? false : 'set DOCWIZ_SQL_URL to run against a live TiDB/MySQL server';
 
-const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
+const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
 
 const state = {};
 

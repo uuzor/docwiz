@@ -1,0 +1,38 @@
+{
+  "documentId": "4947974",
+  "title": "Steering Committee Minutes \u2014 8 December 2026",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "financial",
+      "priority": "high",
+      "quote": "contingency budget of $40,000"
+    },
+    {
+      "category": "deadline",
+      "priority": "high",
+      "quote": "go/no-go review will take place on 10 march 2027"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "legal review of the data processing addendum is behind schedule"
+    },
+    {
+      "category": "action",
+      "priority": "medium",
+      "quote": "priya raman to present the final cutover checklist"
+    },
+    {
+      "category": "question",
+      "priority": "medium",
+      "quote": "confirm who signs off the rollback plan"
+    }
+  ],
+  "mustNotFind": [
+    {
+      "reason": "the minutes record no author",
+      "pattern": "authored by|written by|minutes taken by"
+    }
+  ]
+}

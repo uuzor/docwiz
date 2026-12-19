@@ -86,6 +86,22 @@ test('the per-space sum is bounded to the UTC day and returned as a number', asy
   assert.deepEqual(client.calls[0].params, ['solenym', '2026-12-17 00:00:00', '2026-12-18 00:00:00']);
 });
 
+test('tokensBySpaceForDay groups the day ledger by space and converts string totals', async () => {
+  const client = fakeClient(() => ({
+    rows: [
+      { space_key: 'solenym', total_tokens: '1250' },
+      { space_key: 'archive', total_tokens: '300' },
+    ],
+  }));
+  const repository = new SqlLlmUsageRepository({ client });
+
+  const totals = await repository.tokensBySpaceForDay({ dayStart: AT });
+
+  assert.deepEqual(totals, { solenym: 1250, archive: 300 });
+  assert.deepEqual(client.calls[0].params, ['2026-12-17 00:00:00', '2026-12-18 00:00:00']);
+  assert.match(client.calls[0].query, /GROUP BY documents\.space_key/);
+});
+
 test('usage ids are deterministic per job, and per request instant on the manual path', () => {
   const byJob = llmUsageId({ documentId: '4063482', versionNumber: 4, jobId: 'job-1', requestedAt: AT });
   assert.equal(byJob, llmUsageId({ documentId: '4063482', versionNumber: 4, jobId: 'job-1', requestedAt: new Date() }));
@@ -116,4 +132,5 @@ test('the in-memory ledger dedupes by id and sums only the space and day asked f
   assert.equal(await repository.sumTokensForSpaceOnDay('solenym', { dayStart: AT }), 150);
   assert.equal(await repository.sumTokensForSpaceOnDay('archive', { dayStart: AT }), 700);
   assert.equal(await repository.sumTokensForSpaceOnDay('solenym', { dayStart: new Date('2026-12-18T00:00:00.000Z') }), 0);
+  assert.deepEqual(await repository.tokensBySpaceForDay({ dayStart: AT }), { solenym: 150, archive: 700 });
 });

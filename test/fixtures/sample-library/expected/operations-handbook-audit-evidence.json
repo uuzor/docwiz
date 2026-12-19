@@ -1,0 +1,32 @@
+{
+  "documentId": "4980759",
+  "title": "Operations Handbook \u2014 Audit Evidence",
+  "note": "Hand labels written from the page text before the analyzer was run on it. Scoring is category + quote containment; priority is reported separately.",
+  "expectations": [
+    {
+      "category": "requirement",
+      "priority": "high",
+      "quote": "audit logs are deleted after 12 months unless a legal hold is applied"
+    },
+    {
+      "category": "requirement",
+      "priority": "medium",
+      "quote": "produce the access review report before each external audit"
+    },
+    {
+      "category": "risk",
+      "priority": "high",
+      "quote": "legal hold requests are tracked in email"
+    },
+    {
+      "category": "deadline",
+      "priority": "medium",
+      "quote": "q1 access review must be completed by 15 january 2027"
+    },
+    {
+      "category": "action",
+      "priority": "low",
+      "quote": "maintain a single register of legal holds"
+    }
+  ]
+}

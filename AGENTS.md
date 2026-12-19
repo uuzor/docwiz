@@ -76,6 +76,24 @@ To deploy the app, use the command `deploy --non-interactive --e <environment-na
 Use the development environment unless the user has specified otherwise.
 NEVER deploy with the --no-verify flag unless the user has requested that you do so.
 
+## Recorded deployments
+
+| Version | Environment | Date | What changed | Install state |
+| --- | --- | --- | --- | --- |
+| 8.6.0 | development | 2026-12-19 | Clean build: budget smoke-test probe removed; `page-events` error log reads the top-level event payload | applied automatically, both installs up to date |
+| 8.5.0 | development | 2026-12-19 | Probe build (temporary, reverted in 8.6.0) | superseded |
+| 8.4.0 | development | 2026-12-19 | Probe build (temporary, reverted in 8.6.0) | superseded |
+| 8.3.0 | development | 2026-12-19 | Probe build (temporary, reverted in 8.6.0) | superseded |
+| 8.2.0 | development | 2026-12-19 | Caption moved to `findingsCaption` — fixes a null-dereference on the dashboard's first render (no data yet) | applied automatically, both installs up to date |
+| 8.1.0 | development | 2026-12-19 | Signal-first view (critical/high with Show all N) on macro and dashboard; ownership note; docs corrected | applied automatically, both installs up to date |
+| 8.0.0 | development | 2026-12-19 | Major: `write:jira-work` (Jira handoff), dashboard split into modules, single `xcss` module | Confluence + Jira upgraded and re-consented, up to date |
+| 7.0.0 | development | — | Pre-Jira build | superseded |
+| — | production | 2026-12-18 | older build, no scope change | **no installation**; judges cannot install this yet |
+
+Redeploying a **minor** version does not need `install --upgrade`; adding or removing a scope does,
+and `forge deploy` alone then fails with `DEPLOY_APPROVAL_REQUIRED` until
+`--approve MAJOR_VERSION_RULE` is passed.
+
 # Installation
 
 To install the app, use the command `install --non-interactive --site <site-url> --product <product-name> --environment <environment-name>`
@@ -119,7 +137,72 @@ agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.m
   `read:page:confluence`, `read:confluence-content.all`, `search:confluence`,
   `read:confluence-user`, `read:jira-work`, `write:jira-work`,
   `readonly:content.attachment:confluence` (attachment download), `storage:app`.
+- **`@forge/resolver`'s default export does not survive bundling.** `import Resolver from
+  '@forge/resolver'` compiles to the module *namespace*, so `new Resolver()` throws
+  `resolver_out_namespaceObject is not a constructor` when the function loads. The browser sees
+  it as a failed invoke (settings: "There was an error invoking the function"; macro: "Error
+  loading the extension!"), the function logs are empty, and `forge lint` is happy. Use the named
+  factory: `import { makeResolver } from '@forge/resolver'; export const handler =
+  makeResolver({ key: async (request) => ... })`. `test/resolvers.test.js` imports each resolver
+  module and dispatches through it, which is the only way to catch this without a browser.
+
+- **UI Kit 2 fails silently at the iframe.** It rejects props a component does not declare —
+  and any import that is not exported — by throwing during the first render. That throw happens
+  before the app signals ready to the host, so the symptom is an admin page that spins forever:
+  the host logs a 20-second iframe-bridge handshake timeout, the resolver is never invoked, and
+  the function logs say nothing. `@forge/react` exports `Textfield`, not `TextField` (the wrong
+  import is `undefined`, which React refuses to render); `Lozenge` takes its label as children,
+  not a `text` prop; `Button` has no `isLoading` (that is `LoadingButton`); `SectionMessage`'s
+  appearance is `information`, not `info`. `test/ui-kit-props.test.js` checks both frontend files
+  against the prop lists generated into `@atlaskit/forge-react-types`, which is the same list the
+  runtime enforces — it is the only way to catch this class of bug without a browser.
+
 - **Adding any scope forces a major version** and every site admin must re-approve.
+- **Jira handoff (implemented in code, not live-verified):** only `write:jira-work` is requested;
+  project key / issue type are configuration (`jira.project_key`, `jira.issue_type`, default
+  `Task`), not a picker, so no `read:jira-work`. The client uses
+  `api.asUser().requestJira(assumeTrustedRoute('/rest/api/3/issue'), { method: 'POST', ... })`
+  with Jira REST v3 ADF description, and `POST /rest/api/3/issue/{key}/remotelink` for the
+  Confluence backlink, never `.asApp()`. Links live in `annotation_links`
+  (`target_type='jira_issue'`, `relation='tracked_by'`) with deterministic ids
+  (`annotationLinkId`) and one `linked` event (`annotationLinkedEventId`); repeat clicks reuse
+  the existing task. Live checks still needed after deploy: whether the Confluence-installed app
+  can call Jira on the site (product install/compatibility) and that the scope is granted.
+- **Teamwork Graph scopes were removed** until owner/team resolution ships; adding them back is a
+  major-version consent step, not a spike. `graphSpike` is gone from settings/resolvers.
+- **Review semantics:** every model finding starts as `needs_verification` (legacy `inferred`
+  rows are treated as Needs review); verified findings are carried to a new page version as
+  `needs_reverification` and the old row is superseded with `reverify_after_edit` while verdict
+  events remain on the old row.
+- **Dashboard aggregates are permission-filtered:** `spaceDashboard` resolves readable documents
+  first, then passes their ids to `countBySpace` / `countByDocumentInSpace` / `recentDrift`, and
+  computes coverage from readable documents only. `search-findings` uses `offset` batches so
+  hidden pages cannot fill the 50-candidate cap. Coverage scan is capped at 500 documents and
+  labelled `coveragePartial`; a permission-hidden empty space carries `hiddenDocuments`.
+- **Permission check cost:** deployed logs showed repeated `authorize()` warnings and duplicate
+  probes per dashboard load. `createCanReadDocument()` is now created once per resolver/action
+  invocation: memoises by document id and stops retrying the broken Authorize API after the first
+  failure, using the as-user probe for the rest of that invocation. `checkCanRead` remains for
+  the low-level tests.
+- **Deleted pages:** `ConfluenceSource` attaches `status` (and `code='page_not_found'` on 404) to
+  request errors; the analysis consumer tombstones the document and closes the job as `skipped`
+  (`PAGE_NOT_FOUND`) instead of retrying the queue.
+- **Evaluation harness:** `src/core/evaluate.js` scores findings against
+  `test/fixtures/expected/` (category + quote fragment, strict unmatched = false positive,
+  `mustNotFind` policy violations). Two corpora, one scorer:
+  - `npm run eval:golden` — 5 synthetic fixtures, `evaluation/golden-baseline.json`.
+  - `npm run eval:library` — the 14 sample pages, `test/fixtures/sample-library/{corpus,expected}/`,
+    real page ids and versions in the corpus, 82 hand labels. Writes
+    `evaluation/sample-library-*.json` when `DOCWIZ_EVAL_OUT` is set. It also reports the two
+    counts strict scoring hides: "same claim, different category" and "no label at all".
+  `EVALUATION.md` publishes both; the sample-library numbers are 88.5% precision / 86.3% recall
+  strict, 97.4% / 95.0% claim-level, 0 attribution violations (two runs, 2026-12-19).
+- **Sample library text lives in `scripts/lib/sample-pages.js`** and is read by both the seeding
+  script and the fixture generator, so the offline corpus cannot drift from the site.
+- **Rovo/digest visibility:** `digestFromDashboard` lets the dashboard reuse the digest payload
+  built from its already-loaded permission-filtered dashboard; `DigestPanel` ("This week")
+  renders it; `ROVO_AGENT.md` holds the paste-able Rovo Studio agent instruction and demo
+  sequence.
 - **Dev site**: `one-atlas-magy.atlassian.net`, cloudId `3abc5886-5353-41ec-a597-2a9208e6ebc0`,
   space `solenym` (homepage `4063482`).
 - **Confluence REST auth trap**: a known user with a wrong token returns 401; garbage
@@ -156,6 +239,10 @@ agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.m
 - Nothing pushes to the `schema` queue, so DDL never ran on a fresh install. The analysis
   consumer calls `migrate()` before its first write, and `readAnnotationView` treats a missing
   table as `not_analyzed`.
+- DDL runs on first use, not at deploy, so a new column is live in code before it is live in the
+  table. Every read entry point (resolvers, read-only actions) wraps its use case in
+  `withSchemaRetry`: an unknown column or missing table runs `migrate()` and retries once, which
+  turns the first reader after a deploy into the migration trigger instead of a day of errors.
 - There is no `forge invoke` command. The only programmatic entry points are resolvers (UI),
   consumers (queues) and web triggers; verifying a resolver needs a browser.
 - Confluence page events require `read:confluence-content.summary`. Trashed and deleted events
@@ -175,6 +262,12 @@ agent) → `pipeline.md` (install, permissions, onboarding) → `team-profiles.m
   `page-events-handler`.
 - Consumer modules have no concurrency option, so per-page serialization must be ours: the
   `jobs` primary key on `uuid(documentId:version)` is the only atomic gate.
+- Function handlers resolve against **`src/`**, not `src/resolvers/` — lint looks for
+  `src/<name>.(tsx|jsx|ts|js|cjs)` (`getHandlersDirectory` defaults to `src`). Keep a one-line
+  re-export at `src/<name>.js` for every resolver in `src/resolvers/`, or lint fails with
+  "cannot find associated file".
+- A `confluence:globalPage` module needs `title`, `route`, `resource` and `key`; `render: native`
+  plus `resolver.function` makes it a UI Kit 2 page at `/wiki/apps/<appId>/<route>`.
 
 ## Page-event pipeline (v4.0.0)
 
@@ -410,10 +503,45 @@ The rules it enforces, each with a test:
 | A model failure writes nothing | The model call happens before any write, so a timeout cannot leave a half-analyzed document |
 | Only machine statuses are superseded or retired | `verified`, `rejected` and `resolved` are human history; re-analysis does not erase a decision |
 | A vanished finding is retired, not deleted | `retire()` sets `superseded_by = NULL` and writes a `superseded` event with the reason |
+| Drift is classified before any write | `core/drift.js` returns the kinds for new and old rows in one pass; a crash between the halves would leave a changelog entry with nothing to point at |
+| "Text gone" and "not flagged again" are different kinds | `removed` means `locateQuote` cannot find the quote on the page, `unflagged` means it can. Saying "resolved" for both would assert something nobody checked |
 | Authorship comes from `snapshot.author` only | `buildAnnotations` never reads an author from model output |
 
 `core/annotation-view.js` decides what the macro may show: only the analyzed version, never a
 superseded row. It is pure, so the rendering rules are tested without a Forge runtime.
+### Sensitivity
+
+`core/sensitivity.js` maps four Confluence page labels to a level: `pii`, `confidential`, `legal`,
+`draft`, most restrictive first, with `personal-data` and `privileged` accepted as synonyms. It is
+deliberately the whole vocabulary — a label nobody agreed on (`internal`, `important`) is ignored
+rather than pattern-matched, because the chip is a claim about who may read the page.
+
+Rules:
+
+| Rule | Why |
+|---|---|
+| Labels are fetched from `/pages/{id}/labels`, never inferred | A model guess at confidentiality either hides a safe page or brands a harmless one, and neither is auditable |
+| `my` (personal) labels are skipped | They are per-user; reading them as the app only ever returns the app's own, and a private label is not a page policy |
+| A failed label read returns no labels and never fails the analysis | The findings are the product; a transient 403 on a metadata request must not cost the page its analysis |
+| `documents.labels` is `NULL` when never read, `'[]'` when read and empty | The backfill in `indexDocument` keys off `NULL`, so a settled corpus fills in one request per page instead of waiting for edits |
+| The chip names the label it came from | A reader can open the page, see the label, and check the claim |
+
+Read paths derive the level on the fly (`buildAnnotationView`, `toFinding`) rather than storing a
+second column, so the evidence and the chip cannot disagree.
+
+### Drift
+
+`classifyDrift` compares the findings of the version being analysed with the machine-owned rows of
+strictly older versions, keyed by `category:quoteHash`. A finding present in both is `carried`, a
+new one is `added`, and a prior one the model dropped is `unflagged` when its quote is still on the
+page and `removed` when it is not. Calibration-suppressed findings are left unclassified: the
+policy withheld them, the text did not change, and the retirement event already says so.
+
+Only the latest analysis counts. `RECENT_DRIFT_BASE` joins on
+`changed_at_version = documents.analyzed_version`, so the dashboard's "What changed" list is the
+last round of edits rather than a history of every one. Rows are permission-checked per document in
+`space-dashboard.js` before they reach the screen, like the document rollup.
+
 
 ### Wiring
 
@@ -486,8 +614,8 @@ Keep the smoke tests that pin the import shapes (`test/forge-imports.test.js`, `
 
 ### Known gaps
 
-- Page events drive analysis (`handlers/triggers/page-events.js`). There is still no scheduled
-  reconciliation sweep, and `listDocuments` (the crawl) is not wired to any handler.
+- Page events drive analysis (`handlers/triggers/page-events.js`), the daily `index-spaces` sweep
+  reconciles the corpus, and the settings page can start a crawl on demand.
 - Priority scoring is generous: the Q3 brief fixture produced 8 high and 2 medium, no critical.
   The model's own priority is weighted heavily in `core/priority.js`; revisit once there is more
   than one document to calibrate against.
@@ -636,8 +764,8 @@ Changing `storageToText` or `segmentText` still invalidates every stored span. T
 
 Entities are money, percentages, dates, quarters and durations. **People are deliberately absent:** a
 regex that guesses a name from "Tomas to own the fix" would put an invented attribution into the
-corpus, and attribution from metadata is the product. People come from page history and the Teamwork
-Graph.
+corpus, and attribution from metadata is the product. People come from page history (editor) and the
+verdict log (reviewer). Teamwork Graph owner resolution is not shipped — see its section below.
 
 Measured on the golden corpus: 5 pages → 45 blocks (21 headings, 23 paragraphs), 0 links, 0 model
 calls, and a second run over the same pages does no work (`indexed: 0, skipped: 5`).
@@ -712,10 +840,24 @@ the first thing to try if a real space proves too slow.
 
 ### Not done here
 
-- No admin surface: `index.spaces` (a JSON array in `app_config`) is the selection, and until W11
-  writes it the daily trigger logs `no_spaces_configured` and does nothing. Indexing every space on
-  a site by default would be a surprise nobody asked for. Note what this means today: an edit *is*
-  indexed (the analysis path writes it), but a space that was never backfilled has nothing to update.
+- ~~No admin surface~~ **W11 landed.** `index.spaces` is written by the Confluence global settings
+  page (`src/frontend/main-ui-kit/confluence-global-settings.jsx`) through five resolvers
+  (`getSettings`, `saveSettings`, `startIndex`, `stopIndex`, `getProgress`), all short reads and
+  writes in `core/use-cases/admin-settings.js`. "Index this space" pushes to the `crawl` queue and
+  `handlers/consumers/crawl-space.js` runs the same `indexSpace` the daily sweep runs, so the claim
+  on the space row is what stops a click and a sweep overlapping. Stop writes
+  `index.stop:<spaceKey>`, which `indexSpace` checks between pages of results — at most one page of
+  work is lost, the cursor is the resume point, and the stopped run blanks the flag so it cannot
+  halt the next start. The screen is reachable at
+  `/wiki/admin/forge/apps/<appId>/<envId>/<moduleKey>` (for this app, the dev environment id in the
+  URL is what makes the tunnel serve it). The install trigger
+  (`avi:forge:installed:app`) records `install.installed_by` / `install.installed_at` and starts
+  nothing: installing must never enqueue a crawl. The space picker lists with `.asUser()` — the
+  admin's own view, because the app identity can see spaces the admin cannot and offering those
+  would leak their keys — while the crawl reads with `.asApp()`. A space the admin can see but the
+  app cannot read therefore fails at crawl time, visibly, in that space's `lastError`. Note what
+  this means: an edit *is* indexed (the analysis path writes it), but a space that was never
+  backfilled has nothing to update.
 - No retention: blocks accumulate per version, including for trashed pages. The privacy call (store
   block text in the tenant) is settled, but per-space retention is still to build.
 - Nothing reads the corpus yet. W10 is the first consumer.
@@ -750,20 +892,188 @@ its deletions are never detected. The fix is to split the sweep into a cheap lis
 versions only, no bodies) and a resumable indexing pass; the listing pass is ~1 request per 50 pages
 and can always finish, which would also make retirement exact rather than best-effort.
 
-## Token budget gate — deploy smoke test (pending)
+## Token budget gate — deploy smoke test (passed 2026-12-19, build 8.3.0–8.5.0)
 
 The `llm_usage` ledger + daily budget gate (`core/budget.js`, keys
 `analysis.daily_token_budget[:space]`, unset = unlimited, `0` = stop automatic analysis)
-is proven against TiDB/MySQL locally but **not yet against Forge SQL policy** in the
-deployed runtime — the per-space sum is a JOIN with `COALESCE(SUM(...))`, and Forge has
-rejected valid MySQL before. Before relying on the cap anywhere that matters:
+was proven against TiDB/MySQL locally but not against Forge SQL policy in the deployed
+runtime — the per-space sum is a JOIN with `COALESCE(SUM(...))`, and Forge has rejected
+valid MySQL before. It has now been exercised end to end on the dev site.
 
-1. Deploy to development; edit a page so one analysis lands in `llm_usage`.
-2. Set `analysis.daily_token_budget` in `app_config` below today's spend for that space.
-3. Edit a page in the space again: expect a `page-events` log with
-   `queued:false, reason:'budget_exceeded'` and no analysis-consumer invocation.
-4. Raise the budget: the next edit queues again.
+**Verdict: Forge SQL accepts the query.** `SUM_TOKENS_FOR_SPACE`
+(`SELECT COALESCE(SUM(llm_usage.tokens_in + llm_usage.tokens_out), 0) AS total_tokens FROM
+llm_usage JOIN documents ON … WHERE documents.space_key = ? AND llm_usage.window_hour >= ? AND < ?`)
+returned a plain integer three times in one run (`sumError: null`, `sum: 3518`, then `5086`), so
+`toInteger` is not even needed on this path. No policy rejection, no string-normalisation surprise.
 
-Until W11 writes the key, step 2 is direct SQL in dev, like `excluded_spaces` before it.
+How it was run, and what to repeat next time. The dev browser session is not authenticated, so the
+budget key was written by a temporary probe inside `page-events` (removed again; the deployed
+build is clean) rather than by the settings UI. Each phase was driven by one page edit of a
+throwaway page, which is a real `avi:confluence:updated:page` delivery:
+
+| Step | What the log showed |
+| --- | --- |
+| 1. an analysis lands in the ledger | `analyzed 6488065 v3: 1 kept…`; the next probe read `sum: 5086`, up from 3518 |
+| 2. budget set below today's spend (`0`) | probe wrote `analysis.daily_token_budget:solenym = 0` |
+| 3. next edit is refused | `{"queued":true,"indexOnly":true,"reason":"budget_exceeded","usedTokens":3518,"budgetTokens":0}` — model call skipped, index-only job still queued |
+| 4. budget raised (`999999999`) | `{"queued":true,…}` with no `reason`; the analysis ran (`analyzed … v4`) |
+| 5. budget cleared | queued normally again (unenforced path) |
+
+Two things worth knowing for future probes:
+
+- **The product event payload is the handler argument itself, not `event.body`.** `parsePageEvent`
+  copes (`event?.body ?? event`), but a probe reading `event.body.content` silently gets `null`
+  and skips. The error log line now uses `(event?.body ?? event)?.eventType` for the same reason.
+- One inert row is left behind in dev `app_config`: `probe.budget_phase = '3'`. Nothing reads it;
+  the budget key itself was deleted. Remove it with a one-line `DELETE` next time SQL access is
+  to hand.
+
 The macro Analyze path bypasses the gate by design (spend is still ledgered); a
 spaceless event fails open rather than throwing against the ledger.
+
+## UI trust surface (2026-12-17)
+
+- **A finding's full quote is not stored.** `annotations.quote_excerpt` is capped at 280 chars
+  (`MAX_QUOTE_EXCERPT`); the rest exists only as `spanStart`/`spanEnd` offsets into text the index
+  never persists. `readFullQuote` (`src/core/use-cases/read-full-quote.js`, resolver
+  `getFullQuote`) re-reads the page through `ConfluenceSource` and slices the span. One API call
+  per opened finding; it reports `pageChanged` when the live version differs from the analysed
+  one, and `spanFound: false` when the offsets no longer land inside the text.
+- **`resolveVerdicts` (`src/core/verdicts.js`) is the one rule for "who signed this off".** The
+  macro and `searchFindings` both use it, so the dashboard's verifier column and the macro's
+  "verified by" line can never disagree. Latest event of the annotation's own status wins.
+- **Forge's `DynamicTable` has no `onSort`.** `sortKey`/`sortOrder` are declared but there is no
+  callback to write them, so header-click sorting cannot work. Sort client-side behind buttons
+  (the dashboard does this) or use `defaultSortKey`/`defaultSortOrder` for a fixed initial order.
+- **`spaceDashboard.empty` is keyed off `coverage.analyzed`, not `coverage.live`.** A space with
+  pages but no analysis must read as "nothing analysed yet", never as "no findings match these
+  filters" — that copy lies to a reader who has filtered nothing.
+
+### Dashboard layout, and the one place `xcss` lives (2026-12-17)
+
+`src/frontend/main-ui-kit/confluence-dashboard.jsx` is the shell: state, loaders, the space picker
+and the modal host. Everything it renders is a component under `main-ui-kit/dashboard/`:
+
+| module | role |
+| --- | --- |
+| `format.js` | `pageUrl`, `percent`, `day`, `short` — pure |
+| `findings.js` | `sortFindings`, `PRIORITY_OPTIONS`/`CATEGORY_OPTIONS`/`STATUS_OPTIONS` — pure |
+| `summary-strip.jsx` | counts and the coverage line |
+| `filters.jsx` | the three `Select`s |
+| `findings-table.jsx` | `DynamicTable` plus the sort buttons |
+| `drift-table.jsx` | what the last analysis changed |
+| `attention-table.jsx` | pages with the most open findings |
+| `states.jsx` | `ScreenError`, `NoSpaces`, the four empty states |
+| `finding-details.jsx` | the Inspect modal |
+
+The two plain modules exist so ordering and formatting can be tested at all: components cannot run
+outside the Forge runtime, plain modules can (`test/dashboard-helpers.test.js`).
+
+`xcss()` is called in exactly one file, `main-ui-kit/styles.js`, imported from `@forge/react`. That
+is not style advice. `@atlaskit/css` v1 dropped `xcss`, the import resolved to `undefined`, and the
+macro spun forever with nothing in the logs, because UI Kit validates props before the app signals
+ready. `test/forge-imports.test.js` fails if a second call site appears or if `xcss` comes from
+anywhere but `@forge/react`; `test/ui-kit-props.test.js` now scans every `.jsx` under `main-ui-kit/`
+recursively, so an extracted component is covered the day it is added.
+
+### Signal first: critical and high, the rest counted (2026-12-19)
+
+The complaint that started the project was twelve findings on six sentences. Calibration cut the
+model's tail (floor 0.70, merge, cap 12), but twelve *defensible* findings is still a wall of text,
+and both surfaces used to open with every row in severity order.
+
+`src/frontend/main-ui-kit/priority-view.js` is the one rule for what a reader sees first:
+`attentionView(findings, { showAll, filtered })` returns `{ shown, hidden, fallback }`. The dashboard
+and the macro both call it, so the two cannot disagree about what "worth reading" means.
+
+- Default: critical and high shown, medium and low counted, with the count and a **Show all N**
+  control directly above the list.
+- An explicit filter wins over the default view. Silently dropping rows someone asked for is the
+  same bug as hiding noise without saying so.
+- If nothing is high-signal, everything is shown (`fallback: true`). An empty table would read as
+  "nothing found" when something was.
+- The caption says how many are hidden, so the count in the heading and the rows on screen never
+  contradict each other.
+
+This is the "view" lever that the calibration section names. A density cap (findings per hundred
+words) is still **not** implemented: the per-page cap is 12, so a short page can still produce 12
+high findings. Doing that needs a labelled measurement, not a guess.
+
+### Permissions: `authorize()` does not work here (2026-12-17)
+
+`authorize().onConfluenceContent(id).canRead()` throws **"Authentication Required"** in this app's
+runtime, in both the macro and the globalPage. Because `checkCanRead` fails closed, every
+reader-facing path silently dropped every row: the dashboard showed "1 findings" (a SQL count) with
+an empty table, and the macro would have said "Findings are restricted" on every page. If a surface
+shows counts but no rows, suspect this before suspecting the query.
+
+`confluence-authorization.js` now treats a *thrown* error as "could not ask" and falls through to
+`probeAsUser`, which asks API v2 for the page as the reader: 200 means readable, anything else
+(404 is how v2 hides unreadable pages) means not. An authoritative `false` from the Authorize API is
+not second-guessed. Both paths fail closed. The fallback logs
+`docwiz authorize() unavailable (...); checking as the reader` at warn level — one line per check,
+so a burst of them is normal on a dashboard load.
+
+## Teamwork Graph (W4) — not shipped, removed 2026-12-19
+
+Nothing in the app calls Teamwork Graph today, and `manifest.yml` requests no graph scopes. The
+scopes and the "Test Teamwork Graph" control were removed in the consent-hygiene pass: asking every
+site admin to re-consent to a scope no feature uses is a cost with no product behind it. This
+section is kept because the verified facts below are the reason not to half-ship it again.
+
+- `api.asUser().requestTeamworkGraph(query, variables)` exists in `@forge/api` 8.6.1. There is no
+  app-context TWG: every call is user-scoped and permission-filtered, so two users can get
+  different answers and a cached answer is only valid for the account that asked.
+- Scopes are per object type and a missing scope returns **empty data, not an error**. Adding
+  `read:graph:user:atlassian` / `read:graph:team:atlassian` was a major version bump
+  (5.21.0 → 6.0.0) requiring `forge deploy --approve MAJOR_VERSION_RULE` then
+  `forge install --upgrade`; `forge deploy` alone fails with `DEPLOY_APPROVAL_REQUIRED`.
+- The introspection query was never answered on this site, so the curated query names in
+  `Architecture.md` §9.1 are still from documentation, not from this tenant.
+- `src/infrastructure/graph/teamwork-graph.js` is kept as the spike transport (with its own test)
+  but nothing in the app imports it: no resolver, handler or action calls it.
+- Shipping owner resolution therefore means: a major version for the scopes, admin re-consent, a
+  read of the introspection answer, then an adapter and a cache. Until all four happen, the
+  interface states that **no owner is assigned** (`ownershipSummary` in `finding-detail.js`) and
+  shows only the editor and the reviewer.
+
+## The six questions, 6.2.0
+
+The product's promise is that a finding answers: what is important and why, who is responsible,
+what changed, where it came from, how urgent or sensitive it is, and what happens next. Where each
+answer comes from:
+
+- **what / how urgent** — `category`, `priority` (deterministic `scorePriority`), `confidence`.
+- **why / next** — prompt v4 fields `reason`, `nextStep`. Model words, capped at 140 chars, shown
+  beside the quote and labelled as the model's. Never facts: the prompt forbids adding a person,
+  date, number, cause or consequence the quote does not contain.
+- **who** — author from version history (`authorAccountId`, real metadata) and verifier from
+  `annotation_events` (real). Owner is W1 and does not exist yet; do not fake it with the model.
+- **where** — page link, `versionNumber`, `spanStart`/`spanEnd`, quote hash.
+- **what changed** — two different questions, two different fields. Has the page moved on?
+  `versionNumber` vs `documents.current_version` (`pageCurrentVersion` on dashboard rows, `stale`
+  in the macro view). Did the last analysis change its mind? `changeKind` (`added`, `carried`,
+  `removed`, `unflagged`) and `changedAtVersion`, computed by `core/drift.js` and stamped on both
+  the new row and the row it replaces. `null` means nothing was compared — a first analysis or a
+  re-run at the same version — which is not the same answer as `carried`.
+- **sensitive** — from page labels only. `core/sensitivity.js` maps `confidential`, `pii`, `legal`,
+  `restricted`, `finance`, `draft` (and friends) to a level and keeps the label that produced it, so
+  a reader can open the page and check the claim. A page with none of them renders as "not
+  classified", never as "public". The rule that produced this: a model guess at confidentiality is
+  a security claim, so sensitivity may come from labels or permissions, never from the LLM.
+
+`FindingDetails` in `frontend/main-ui-kit/dashboard/finding-details.jsx` is the one screen that shows
+all six in order.
+### The weekly digest
+
+`core/use-cases/attention-digest.js` answers "what needs attention in this space this week?" and is
+exposed as the `attention-digest` Rovo action and MCP tool. It is composed on `spaceDashboard`, so
+it inherits the permission filter, the exclusion list and the caps instead of re-deriving them:
+unresolved findings (`inferred`, `needs_verification`, `verified` — a verified finding is not a
+fixed one) grouped by page, pages ordered by critical then high then total, findings ordered by
+`priorityRank`. `resolved` and `rejected` are excluded because they are answers, not work.
+
+The "changed" section is the dashboard changelog filtered on `lastAnalyzedAt >= since`: the
+analysis instant is the only timestamp that can honestly date a drift row, and a row without one is
+left out rather than guessed into the window. Counts come from the rollup, not from the capped
+finding sample, so a digest never under-reports a page's total.

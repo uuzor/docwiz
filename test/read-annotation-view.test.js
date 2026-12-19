@@ -28,13 +28,54 @@ const document = {
   title: 'solenym',
 };
 
-function harness({ documents, annotations }) {
+const ALLOW = async () => true;
+
+function harness({ documents, annotations, canReadDocument = ALLOW }) {
   return readAnnotationView({
     documentId: '4063482',
     documentRepository: documents,
     annotationRepository: annotations,
+    canReadDocument,
   });
 }
+
+test('a page the reader cannot open returns a restricted view without touching the store', async () => {
+  let read = false;
+  const view = await harness({
+    documents: { findById: async () => { read = true; return document; } },
+    annotations: { listByDocument: async () => { read = true; return []; } },
+    canReadDocument: async () => false,
+  });
+
+  assert.equal(view.status, 'restricted');
+  assert.deepEqual(view.annotations, []);
+  assert.equal(view.documentTitle, undefined, 'restricted must not leak the title');
+  assert.equal(read, false, 'access is checked before any row is read');
+});
+
+test('an authorization failure fails closed', async () => {
+  const view = await harness({
+    documents: new InMemoryDocumentRepository(),
+    annotations: new InMemoryAnnotationRepository(),
+    canReadDocument: async () => {
+      throw new Error('authorize unavailable');
+    },
+  });
+
+  assert.equal(view.status, 'restricted');
+});
+
+test('a read path without an authorization function refuses to run', async () => {
+  await assert.rejects(
+    () =>
+      readAnnotationView({
+        documentId: '4063482',
+        documentRepository: new InMemoryDocumentRepository(),
+        annotationRepository: new InMemoryAnnotationRepository(),
+      }),
+    /canReadDocument/,
+  );
+});
 
 test('a fresh install with no tables reads as "not analyzed", not as an error', async () => {
   const missing = forgeMissingTableError('documents');

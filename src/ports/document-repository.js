@@ -43,8 +43,11 @@ export class DocumentRepository {
   }
 
   /**
-   * Ids only, keyset-paged by `after`. The sweep diffs this against what it saw to find pages that
-   * vanished, and ids are all that diff needs — no blocks, no titles.
+   * Ids only, keyset-paged by `after`, for the sweep's vanish diff. Already-trashed rows are
+   * excluded (re-retiring them would inflate every sweep's count). `updatedBefore` is the
+   * grace bound: a page created during the crawl itself has a row written after the run
+   * started, and must never be retired for not appearing in a listing that began before it
+   * existed.
    *
    * @returns {Promise<string[]>} sorted ascending, at most `limit`
    */
@@ -55,6 +58,14 @@ export class DocumentRepository {
   /** `at` is required: the same retried write must record the same instant. */
   async markIndexed(_documentId, _details) {
     throw new Error('markIndexed not implemented');
+  }
+
+  /**
+   * Writes page labels without touching the page's edit time. `null` means "never read" and is
+   * what makes the backfill in `indexDocument` idempotent.
+   */
+  async setLabels(_documentId, _details) {
+    throw new Error('setLabels not implemented');
   }
 
   /** `at` is required: the same retried write must record the same instant. */
@@ -82,6 +93,16 @@ export class DocumentRepository {
   async countByState(_spaceKey) {
     throw new Error('countByState not implemented');
   }
+
+  /**
+   * Coverage for the dashboard: how many pages are analyzed, stale, unanalyzed, indexing or
+   * trashed. Derived from versions, not from index_state, which only records the crawl.
+   *
+   * @returns {Promise<{live: number, analyzed: number, stale: number, unanalyzed: number, indexing: number, trashed: number}>}
+   */
+  async coverageBySpace(_spaceKey) {
+    throw new Error('coverageBySpace not implemented');
+  }
 }
 
 export function assertDocumentRepository(repository) {
@@ -90,11 +111,13 @@ export function assertDocumentRepository(repository) {
     'findById',
     'listBySpace',
     'markIndexed',
+    'setLabels',
     'markAnalyzed',
     'markStale',
     'markTrashed',
     'listDocumentIds',
     'countByState',
+    'coverageBySpace',
   ];
   const missing = required.filter((method) => typeof repository?.[method] !== 'function');
   if (missing.length > 0) {

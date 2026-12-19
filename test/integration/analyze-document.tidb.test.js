@@ -26,7 +26,7 @@ const NOW = new Date('2026-12-17T09:00:00.000Z');
 const LATER = new Date('2026-12-18T09:00:00.000Z');
 const AUTHOR = { accountId: '712020:bb22', displayName: 'Marcus Lee' };
 
-const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
+const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
 const state = {};
 
 /** Candidates whose quotes are verbatim in the Q3 campaign brief fixture. */
@@ -84,7 +84,7 @@ test('the use case persists a document and its annotations through Forge SQL', {
     assert.equal(annotation.authorAccountId, AUTHOR.accountId);
     assert.equal(annotation.authorSource, 'version_history');
     assert.equal(annotation.quoteExcerpt, 'Total campaign budget is $120,000'.length > 0 ? annotation.quoteExcerpt : '');
-    assert.equal(annotation.status, 'inferred', 'high confidence with a known author needs no review');
+    assert.equal(annotation.status, 'needs_verification', 'model findings start in human review');
     assert.ok(annotation.spanEnd > annotation.spanStart);
   }
 
@@ -147,5 +147,6 @@ test('a previous-version annotation that vanished is retired with an event', { s
   const events = await state.annotations.listEvents(old.id);
   assert.equal(events.length, 1);
   assert.equal(events[0].eventType, 'superseded');
-  assert.equal(events[0].payload.reason, 'no_longer_present');
+  assert.equal(events[0].payload.reason, 'unflagged_but_present', 'the quoted text survived; only the model withdrew it');
+  assert.equal(events[0].payload.changeKind, 'unflagged');
 });

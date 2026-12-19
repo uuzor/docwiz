@@ -202,3 +202,55 @@ test('a late run for an older version does not move the corpus backwards', async
   assert.equal((await h.corpus.listBlocks('8200005', 5)).length, 3, 'the current blocks are untouched');
   assert.deepEqual(await h.corpus.listBlocks('8200005', 3), [], 'and the old version is not written');
 });
+
+test('page labels are stored with the page, so the sensitivity chip needs no second read', async () => {
+  class LabelledSource extends FakeSource {
+    async fetchDocument(documentId) {
+      return { ...(await super.fetchDocument(documentId)), labels: ['confidential', 'draft'] };
+    }
+  }
+
+  const { documents, corpus, ref } = harness({ source: new LabelledSource() });
+  await indexDocument({ ref, source: new LabelledSource(), documentRepository: documents, corpusRepository: corpus, now: NOW });
+
+  const stored = await documents.findById(ref.documentId);
+  assert.deepEqual(stored.labels, ['confidential', 'draft']);
+});
+
+test('a page whose version has not moved still gets its labels read, once', async () => {
+  const source = new FakeSource();
+  let labelReads = 0;
+  source.fetchLabels = async () => {
+    labelReads += 1;
+    return ['legal'];
+  };
+
+  const { documents, corpus, ref } = harness({ source });
+  await indexDocument({ ref, source, documentRepository: documents, corpusRepository: corpus, now: NOW });
+
+  // Simulate a page indexed before labels were collected.
+  const stored = await documents.findById(ref.documentId);
+  stored.labels = null;
+
+  const first = await indexDocument({ ref, source, documentRepository: documents, corpusRepository: corpus, now: NOW });
+  const second = await indexDocument({ ref, source, documentRepository: documents, corpusRepository: corpus, now: NOW });
+
+  assert.equal(first.labelsBackfilled, true);
+  assert.equal(second.labelsBackfilled, false, 'a second sweep must not re-read labels it already has');
+  assert.equal(labelReads, 1);
+  assert.deepEqual((await documents.findById(ref.documentId)).labels, ['legal']);
+});
+
+test('a source that cannot read labels leaves the stored set alone', async () => {
+  const source = new FakeSource();
+  const { documents, corpus, ref } = harness({ source });
+  await indexDocument({ ref, source, documentRepository: documents, corpusRepository: corpus, now: NOW });
+
+  const stored = await documents.findById(ref.documentId);
+  stored.labels = ['pii'];
+
+  const result = await indexDocument({ ref, source, documentRepository: documents, corpusRepository: corpus, now: NOW });
+
+  assert.equal(result.labelsBackfilled, false);
+  assert.deepEqual((await documents.findById(ref.documentId)).labels, ['pii']);
+});

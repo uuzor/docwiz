@@ -21,13 +21,22 @@ export const PRIORITY_RANK = Object.freeze({ critical: 1, high: 2, medium: 3, lo
 export const ANNOTATION_STATUSES = Object.freeze([
   'inferred',
   'needs_verification',
+  'needs_reverification',
   'verified',
   'rejected',
   'resolved',
   'superseded',
 ]);
 
-/** Statuses a human can move an annotation into. `inferred` and `superseded` are machine states. */
+/** Statuses that still need a person to verify, reject or resolve them. */
+export const AWAITING_REVIEW_STATUSES = Object.freeze([
+  'inferred',
+  'needs_verification',
+  'needs_reverification',
+]);
+
+/** Statuses a human can move an annotation into. `inferred`, `needs_verification`,
+ *  `needs_reverification` and `superseded` are machine states. */
 export const VERDICT_STATUSES = Object.freeze(['verified', 'rejected', 'resolved']);
 
 export const ANNOTATION_EVENT_TYPES = Object.freeze([

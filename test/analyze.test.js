@@ -2,11 +2,18 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { buildAnnotations } from '../src/core/analyze.js';
+import { buildAnnotations, MAX_NEXT_STEP, MAX_REASON } from '../src/core/analyze.js';
 import { parseCandidates } from '../src/core/extract.js';
 import { annotationId } from '../src/core/ids.js';
 import { scorePriority } from '../src/core/priority.js';
-import { buildAnalysisPrompt, DEFAULT_PROMPT_VERSION, PROMPT_V1, PROMPT_V2, PROMPT_V3 } from '../src/core/prompt.js';
+import {
+  buildAnalysisPrompt,
+  DEFAULT_PROMPT_VERSION,
+  PROMPT_V1,
+  PROMPT_V2,
+  PROMPT_V3,
+  PROMPT_V4,
+} from '../src/core/prompt.js';
 import { hashQuote } from '../src/core/quote.js';
 import { locateQuote, segmentText } from '../src/core/spans.js';
 import { MAX_QUOTE_EXCERPT } from '../src/core/taxonomy.js';
@@ -137,7 +144,7 @@ test('the current prompt asks for completeness and names what does not qualify',
 });
 
 test('the default prompt asks for precision and budgets the answer', () => {
-  assert.equal(DEFAULT_PROMPT_VERSION, 'v3');
+  assert.equal(DEFAULT_PROMPT_VERSION, 'v4');
 
   assert.match(PROMPT_V3, /One item per sentence/);
   assert.match(PROMPT_V3, /zero to five/);
@@ -151,6 +158,19 @@ test('the default prompt asks for precision and budgets the answer', () => {
   assert.equal(PROMPT_V3.includes('create a directory'), true, 'the exclusion list survives');
 });
 
+test('the default prompt asks why and what next, without letting either invent facts', () => {
+  assert.match(PROMPT_V4, /"reason":/);
+  assert.match(PROMPT_V4, /"nextStep":/);
+  assert.match(PROMPT_V4, /may only restate what the/);
+  assert.match(PROMPT_V4, /never add a person, date, number, cause or consequence/);
+  assert.match(PROMPT_V4, /Use null when the text implies no action/);
+  // The precision work of v3 must survive the addition, or the budget quietly disappears.
+  assert.match(PROMPT_V4, /One item per sentence/);
+  assert.match(PROMPT_V4, /Padding the list is not/);
+  // v1-v3 stay byte-identical for A/B measurement: the new fields live in a separate shape.
+  assert.equal(PROMPT_V3.includes('"reason":'), false, 'v3 must not change under measurement');
+});
+
 test('real quotes become annotations whose spans select the quoted text', () => {
   const { annotations, dropped } = analyze(REAL_QUOTES.map((quote) => candidateFor(quote)));
 
@@ -162,7 +182,7 @@ test('real quotes become annotations whose spans select the quoted text', () => 
     assert.equal(annotation.quoteHash, hashQuote(annotation.quoteExcerpt));
     assert.equal(annotation.authorAccountId, author.accountId);
     assert.equal(annotation.authorSource, 'version_history');
-    assert.equal(annotation.status, 'inferred');
+    assert.equal(annotation.status, 'needs_verification', 'model findings start in human review');
     assert.match(annotation.id, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   }
 });
@@ -265,4 +285,42 @@ test('long quotes are truncated to the column width', () => {
   ]);
 
   assert.equal(annotations[0].quoteExcerpt.length, MAX_QUOTE_EXCERPT);
+});
+
+test('the model may explain a finding but not attribute it', () => {
+  const [annotation] = analyze([
+    candidateFor(REAL_QUOTES[0], {
+      reason: 'Sets the record format every later ADR follows.',
+      nextStep: 'Confirm the template with the architecture group.',
+      // Anything the model says about people is discarded: ownership is resolved deterministically.
+      ownerAccountId: '712020:deadbeef',
+      owner: 'Someone Else',
+    }),
+  ]).annotations;
+
+  assert.equal(annotation.reason, 'Sets the record format every later ADR follows.');
+  assert.equal(annotation.nextStep, 'Confirm the template with the architecture group.');
+  assert.equal(annotation.authorAccountId, author.accountId, 'attribution comes from the author argument');
+  assert.equal('owner' in annotation, false, 'the model cannot name an owner');
+});
+
+test('model prose is flattened and capped, and an empty string is no reason at all', () => {
+  const [annotation] = analyze([
+    candidateFor(REAL_QUOTES[0], {
+      reason: `  line one\n\nline two ${'x'.repeat(400)}  `,
+      nextStep: '   ',
+    }),
+  ]).annotations;
+
+  assert.equal(annotation.reason.startsWith('line one line two'), true, 'newlines collapse to spaces');
+  assert.equal(annotation.reason.length, MAX_REASON);
+  assert.equal(annotation.nextStep, null, 'whitespace is not an action');
+  assert.ok(MAX_NEXT_STEP > 0);
+});
+
+test('a candidate without prose yields nulls rather than empty strings', () => {
+  const [annotation] = analyze([candidateFor(REAL_QUOTES[0])]).annotations;
+
+  assert.equal(annotation.reason, null);
+  assert.equal(annotation.nextStep, null);
 });

@@ -27,12 +27,30 @@ export function cursorKey(spaceKey) {
 }
 
 /**
+ * Per-space stop flag written by the settings screen. The crawl checks it between
+ * listing pages and finishes `stopped`, keeping the cursor so a later start resumes.
+ */
+export function stopKey(spaceKey) {
+  return `index.stop:${spaceKey}`;
+}
+
+export function isStopRequested(value) {
+  if (!value) return false;
+  const text = String(value).trim().toLowerCase();
+  return text === 'true' || text === '1' || text === 'yes';
+}
+
+/**
  * Marks documents that the run did not see as `trashed`.
  *
  * Only call this after a run that started from the beginning of the listing and finished without
  * failures. A resumed run has seen only the tail of the space, and retiring everything it did not
  * see would soft-delete most of the space on every long crawl — the worst possible failure, because
  * it is silent and it destroys citations.
+ *
+ * The `updatedBefore` bound is the other guard: a page created during the crawl has a row
+ * written by the analysis path with an instant at or after this run's start, and the listing
+ * that began before it existed cannot have seen it. Only rows older than the run are eligible.
  */
 export async function retireVanishedDocuments({ spaceKey, seen, documentRepository, now, pageSize = 500 }) {
   assertInstant(now, 'retireVanishedDocuments now');
@@ -40,7 +58,7 @@ export async function retireVanishedDocuments({ spaceKey, seen, documentReposito
   let retired = 0;
 
   for (;;) {
-    const ids = await documentRepository.listDocumentIds(spaceKey, { after, limit: pageSize });
+    const ids = await documentRepository.listDocumentIds(spaceKey, { after, limit: pageSize, updatedBefore: now });
     if (ids.length === 0) break;
 
     for (const documentId of ids) {
@@ -73,7 +91,7 @@ export async function indexSpace({
 
   const excluded = parseExcludedSpaces(await configRepository?.get(EXCLUDED_SPACES_KEY));
   if (isSpaceExcluded(spaceKey, excluded)) {
-    return { spaceKey, claimed: false, reason: 'space_excluded', indexed: 0, skipped: 0, failed: 0, complete: false };
+    return { spaceKey, claimed: false, reason: 'space_excluded', indexed: 0, skipped: 0, failed: 0, complete: false, stopped: false };
   }
 
   // Resolve the numeric space id when the source can: the claim insert is the only
@@ -82,7 +100,7 @@ export async function indexSpace({
   const spaceId = typeof source?.resolveSpaceId === 'function' ? await source.resolveSpaceId(spaceKey) : null;
   const claim = await spaceRepository.claimRun({ spaceKey, spaceId, at: now, staleAfterMs });
   if (!claim.claimed) {
-    return { spaceKey, claimed: false, reason: claim.reason, indexed: 0, skipped: 0, failed: 0, complete: false };
+    return { spaceKey, claimed: false, reason: claim.reason, indexed: 0, skipped: 0, failed: 0, complete: false, stopped: false };
   }
 
   let cursor = configRepository ? await configRepository.get(cursorKey(spaceKey)) : null;
@@ -94,9 +112,16 @@ export async function indexSpace({
   const failures = [];
   const startedAt = clock();
   let complete = false;
+  let stopped = false;
 
   try {
     while (clock() - startedAt < budgetMs) {
+      // The settings screen's Stop button sets this flag. Checked between listing
+      // pages, so stopping halts at the next checkpoint rather than mid-page.
+      if (configRepository && isStopRequested(await configRepository.get(stopKey(spaceKey)))) {
+        stopped = true;
+        break;
+      }
       const page = await source.listDocuments(spaceKey, cursor);
       const items = page?.items ?? [];
       if (items.length === 0) {
@@ -146,10 +171,13 @@ export async function indexSpace({
   await spaceRepository.finish({
     spaceKey,
     at: now,
-    state: finished ? 'complete' : 'partial',
+    state: stopped ? 'stopped' : finished ? 'complete' : 'partial',
     error: failures.length > 0 ? `${failures.length} page(s) failed` : null,
   });
 
+  // Honouring the stop consumes the flag, so the next hourly/daily run or a later
+  // start from settings is not stopped by a stale press.
+  if (stopped && configRepository) await configRepository.set(stopKey(spaceKey), '', now);
   if (finished && configRepository) await configRepository.set(cursorKey(spaceKey), '', now);
 
   let retired = 0;
@@ -186,6 +214,7 @@ export async function indexSpace({
     cursor,
     // Pages that vanished from the listing and were marked trashed by this run.
     retired,
+    stopped,
     failures: failures.slice(0, 5),
   };
 }

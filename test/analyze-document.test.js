@@ -185,7 +185,7 @@ test('re-analysis supersedes what survived and retires what vanished', async () 
   assert.equal(events.at(-1).payload.reason, 'no_longer_present');
 });
 
-test('a human verdict outranks the model, so re-analysis leaves it alone', async () => {
+test('a verified finding is carried into the new version as needing re-verification', async () => {
   const source = new ScriptedSource({
     version: 3,
     text: 'The launch is blocked on pricing. The budget is $120,000.',
@@ -210,9 +210,54 @@ test('a human verdict outranks the model, so re-analysis leaves it alone', async
 
   const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
 
-  assert.equal(result.retired, 0, 'a verified annotation is not retired');
-  const after = await annotationRepository.findById(risk.id);
-  assert.equal(after.status, 'verified');
+  assert.equal(result.retired, 0, 'a verified annotation is not retired as machine drift');
+  assert.equal(result.reverified, 1);
+  const old = await annotationRepository.findById(risk.id);
+  assert.equal(old.status, 'superseded');
+  assert.ok(old.supersededBy, 'the old decision points to its carried replacement');
+  const carried = await annotationRepository.findById(old.supersededBy);
+  assert.equal(carried.status, 'needs_reverification');
+  assert.equal(carried.versionNumber, 4);
+  assert.equal(carried.quoteExcerpt, risk.quoteExcerpt);
+  const events = await annotationRepository.listEvents(old.id);
+  assert.equal(events.at(-1).payload.reason, 'reverify_after_edit');
+  assert.equal(events.some((event) => event.eventType === 'verified' && event.actorAccountId === '712020:user'), true);
+});
+
+test('a verified finding still flagged by the model is carried as needs_reverification', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The launch is blocked on pricing. The budget is $120,000.',
+  });
+  const llm = fakeLlm([
+    [
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.9 },
+      { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+    ],
+    [
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.9 },
+      { quote: '$120,000', category: 'financial', priority: 'high', confidence: 0.9 },
+    ],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const [risk] = (await annotationRepository.listByDocument('8200002')).filter(
+    (annotation) => annotation.category === 'risk',
+  );
+  await annotationRepository.recordVerdict(risk.id, { status: 'verified', actorAccountId: 'u1', at: NOW });
+
+  source.version = 4;
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
+
+  assert.equal(result.reverified, 1);
+  const rows = await annotationRepository.listByDocument('8200002');
+  const old = await annotationRepository.findById(risk.id);
+  assert.equal(old.status, 'superseded');
+  const carried = await annotationRepository.findById(old.supersededBy);
+  assert.equal(carried.status, 'needs_reverification');
+  assert.equal(carried.versionNumber, 4);
+  assert.equal(rows.filter((row) => row.versionNumber === 4 && row.category === 'risk').length, 1);
 });
 
 test('the use case refuses to run without an explicit instant', async () => {
@@ -292,9 +337,9 @@ test('calibration runs inside the use case, so noise never reaches the store', a
   assert.equal((await annotationRepository.listByDocument('8200002')).length, 2);
 });
 
-test('a configured floor also moves the needs-verification threshold', async () => {
-  // The trust threshold follows the publication floor from app_config: tuned down to
-  // 0.50 per space, a 0.60 finding publishes as inferred instead of needs_verification.
+test('a lower confidence floor publishes low-confidence text but keeps it in human review', async () => {
+  // Calibration controls publication, not the trust model: every model finding still starts as
+  // needs_verification, so lowering the floor never silently turns a finding into a verdict.
   const source = new ScriptedSource({ text: 'The launch is blocked on pricing.' });
   const llm = fakeLlm([[{ quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.6 }]]);
   const { run, annotationRepository } = harness({ source, llm });
@@ -305,7 +350,7 @@ test('a configured floor also moves the needs-verification threshold', async () 
 
   assert.equal(result.kept, 1);
   const [stored] = await annotationRepository.listByDocument('8200002');
-  assert.equal(stored.status, 'inferred');
+  assert.equal(stored.status, 'needs_verification');
 });
 
 test('a finding the policy suppresses is retired for the right reason', async () => {
@@ -376,4 +421,59 @@ test('the corpus is refreshed before the model is called, so a quota refusal sti
 
   assert.equal((await corpusRepository.listBlocks('8200002', 3)).length, 2, 'indexing does not depend on credits');
   assert.equal((await documentRepository.findById('8200002')).indexState, 'indexed');
+});
+
+test('drift tells a removed sentence apart from a sentence the model stopped flagging', async () => {
+  const source = new ScriptedSource({
+    version: 3,
+    text: 'The launch is blocked on pricing. The budget is $120,000.',
+  });
+  const llm = fakeLlm([
+    [
+      { quote: 'The launch is blocked on pricing.', category: 'risk', priority: 'high', confidence: 0.9 },
+      { quote: 'The budget is $120,000.', category: 'financial', priority: 'high', confidence: 0.9 },
+    ],
+    // v4 keeps the budget sentence verbatim, rewrites the pricing one, and adds a decision.
+    [
+      { quote: 'The budget is $120,000.', category: 'financial', priority: 'high', confidence: 0.9 },
+      { quote: 'The launch moves to January.', category: 'decision', priority: 'medium', confidence: 0.9 },
+    ],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  source.version = 4;
+  source.text = 'The launch moves to January. The budget is $120,000.';
+
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
+
+  assert.deepEqual(result.drift, { added: 1, carried: 1, removed: 1, unflagged: 0 });
+
+  const rows = await annotationRepository.listByDocument('8200002');
+  const budget = rows.find((row) => row.versionNumber === 4 && row.category === 'financial');
+  const decision = rows.find((row) => row.versionNumber === 4 && row.category === 'decision');
+  const pricing = rows.find((row) => row.category === 'risk');
+
+  assert.equal(budget.changeKind, 'carried');
+  assert.equal(decision.changeKind, 'added');
+  assert.equal(pricing.changeKind, 'removed');
+  assert.equal(pricing.changedAtVersion, 4);
+  assert.equal(pricing.status, 'superseded');
+});
+
+test('a re-run at the same version claims nothing, because nothing was compared', async () => {
+  const source = new ScriptedSource({ version: 3, text: 'The budget is $120,000.' });
+  const llm = fakeLlm([
+    [{ quote: 'The budget is $120,000.', category: 'financial', priority: 'high', confidence: 0.9 }],
+    [{ quote: 'The budget is $120,000.', category: 'financial', priority: 'high', confidence: 0.9 }],
+  ]);
+  const { run, annotationRepository } = harness({ source, llm });
+
+  await run();
+  const result = await run({ now: new Date('2026-12-18T09:00:00.000Z') });
+
+  assert.deepEqual(result.drift, { added: 0, carried: 0, removed: 0, unflagged: 0 });
+
+  const [row] = await annotationRepository.listByDocument('8200002');
+  assert.equal(row.changeKind, null, 'a same-version re-run must not look like drift');
 });

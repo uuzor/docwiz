@@ -37,6 +37,26 @@ export function annotationEventId({ annotationId: id, eventType, actorAccountId 
 }
 
 /**
+ * One link per (finding, relation, kind, target). Creating the same Jira task link twice
+ * converges on the same row instead of adding a second edge to the graph.
+ */
+export function annotationLinkId({ annotationId: id, relation, targetType, targetId }) {
+  if (!id || !relation || !targetType || !targetId) {
+    throw new TypeError('annotationLinkId needs annotationId, relation, targetType and targetId');
+  }
+  return uuidFromSeed(['docwiz:annotation-link:v1', id, relation, targetType, targetId].join('|'));
+}
+
+/**
+ * One `linked` audit event per link, independent of the instant, so retrying a link write
+ * after a timeout cannot produce a second event for the same Jira task.
+ */
+export function annotationLinkedEventId({ annotationId: id, linkId }) {
+  if (!id || !linkId) throw new TypeError('annotationLinkedEventId needs annotationId and linkId');
+  return uuidFromSeed(['docwiz:annotation-linked-event:v1', id, linkId].join('|'));
+}
+
+/**
  * One job per (document, version). The primary key is the dedupe: two deliveries of the same
  * event race to insert, one wins, and the loser never reaches the model.
  */
@@ -68,4 +88,16 @@ export function llmUsageId({ documentId, versionNumber = null, jobId = null, req
   const stamp = requestedAt instanceof Date ? requestedAt.toISOString() : String(requestedAt ?? '');
   const anchor = jobId ? `job:${jobId}` : `req:${stamp}`;
   return uuidFromSeed(['docwiz:llm-usage:v1', documentId, versionNumber ?? 0, anchor].join('|'));
+}
+
+/**
+ * One index-only job per (document, version), in its own id namespace from analysis
+ * jobs: refreshing the corpus for a version must not burn that version's analysis
+ * claim, or a later event could never queue the (budget-permitting) analysis.
+ */
+export function indexJobId({ documentId, versionNumber }) {
+  if (!documentId || !Number.isInteger(versionNumber)) {
+    throw new TypeError('indexJobId needs documentId and an integer versionNumber');
+  }
+  return uuidFromSeed(['docwiz:index-job:v1', documentId, versionNumber].join('|'));
 }

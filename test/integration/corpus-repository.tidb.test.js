@@ -17,7 +17,7 @@ import { connect } from '../support/forge-sql-client.js';
 const SQL_URL = process.env.DOCWIZ_SQL_URL;
 const skip = SQL_URL ? false : 'set DOCWIZ_SQL_URL to run against a live TiDB/MySQL server';
 
-const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
+const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
 
 const state = {};
 const AT = new Date('2026-12-18T09:00:00.000Z');
@@ -88,6 +88,23 @@ test('re-indexing a version replaces its rows instead of doubling them', { skip 
   assert.equal(blocks.length, 1, 'the previous blocks are gone');
   assert.equal(blocks[0].text, 'Decision, revised');
   assert.deepEqual(await state.corpus.listLinks('8200005', 3), [], 'and so are its links');
+});
+
+test('only the last three versions keep block and link rows', { skip }, async () => {
+  for (const versionNumber of [1, 2, 3, 4]) {
+    await state.corpus.replaceDocumentVersion({
+      documentId: '8200007',
+      versionNumber,
+      blocks: [block('b1', 0, `Text of version ${versionNumber}`)],
+      links: [{ id: `link-${versionNumber}`, targetDocumentId: null, targetTitle: 'ADR-009', relation: 'references', resolved: false }],
+    });
+  }
+
+  assert.deepEqual(await state.corpus.listBlocks('8200007', 1), [], 'version 1 text is pruned');
+  assert.equal((await state.corpus.listBlocks('8200007', 2)).length, 1, 'the retained window is 2..4');
+  assert.equal((await state.corpus.listBlocks('8200007', 4)).length, 1);
+  assert.deepEqual(await state.corpus.listLinks('8200007', 1), [], 'links prune with blocks');
+  assert.equal((await state.corpus.listLinks('8200007', 4)).length, 1);
 });
 
 test('a long block is cut at the column width while char_count keeps the truth', { skip }, async () => {

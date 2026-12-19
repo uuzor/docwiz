@@ -12,6 +12,7 @@ import { formatDbTimestamp, isDuplicateKeyError } from '../mappers.js';
 export const SELECT_CONFIG = `SELECT config_key, config_value FROM app_config WHERE config_key = ?`;
 export const INSERT_CONFIG = `INSERT INTO app_config (config_key, config_value, updated_at) VALUES (?, ?, ?)`;
 export const UPDATE_CONFIG = `UPDATE app_config SET config_value = ?, updated_at = ? WHERE config_key = ?`;
+export const DELETE_CONFIG = `DELETE FROM app_config WHERE config_key = ?`;
 
 export class SqlConfigRepository extends ConfigRepository {
   constructor({ client = defaultSql } = {}) {
@@ -27,6 +28,10 @@ export class SqlConfigRepository extends ConfigRepository {
   async get(key) {
     const rows = await this.run(SELECT_CONFIG, [key]);
     return rows.length === 0 ? null : rows[0].config_value;
+  }
+
+  async delete(key) {
+    await this.run(DELETE_CONFIG, [key]);
   }
 
   async set(key, value, at) {

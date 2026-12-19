@@ -143,10 +143,36 @@ are `key`, `name`, `function`, `actionVerb`, `description`, `inputs`.
 | `get-page-findings` | GET | `buildAnnotationView` | `documentId` |
 | `search-findings` | GET | `listBySpace` + filters | `spaceKey`, `category?`, `priority?`, `limit?` |
 | `request-analysis` | CREATE | `enqueueAnalysis` | `documentId` |
+| `verify-annotation` | UPDATE | `recordVerdict` (via `verifyAnnotation` core use case) | `annotationId`, `verdict`, `note?` |
 
 **Files.** `src/handlers/actions/*.js` (one handler per action), `manifest.yml` (`action:` block plus
-three `function:` entries). No new business logic — if an action needs a decision, the decision
+four `function:` entries). No new business logic — if an action needs a decision, the decision
 belongs in core and the resolver should use it too.
+
+**Built (2026-12-18).** Four actions and the MCP module are wired:
+
+- `get-page-findings` calls `readAnnotationView`, the same use case as the macro resolver, so the
+  payload is identical. `search-findings` calls the new core use case `searchFindings` over
+  `AnnotationRepository.searchBySpace` (SQL join on `documents`: analyzed version only, not
+  superseded, not trashed, optional category/priority, limit hard-capped at 50). Excluded spaces
+  return an empty result, not an error. `request-analysis` and `verify-annotation` share
+  `core/use-cases/request-analysis.js` and `core/use-cases/verify-annotation.js` with the macro
+  resolver; `verify-annotation` takes its actor from the Forge function context
+  (`context.principal.accountId`), never from the payload, and records an append-only verdict
+  (`verified`/`rejected`/`resolved`); there is no delete path.
+- Action function keys use `-fn` for the three long names because Forge caps function keys at
+  23 characters (`search-findings-handler` is 22 and keeps its suffix).
+- Manifest additions: `action` (4 entries), `rovo:mcp` with tools `get-page-findings` and
+  `search-findings` only (CREATE/UPDATE actions stay out of MCP), four function entries, and
+  `app.rovo` metadata (`tag`, `description`, `keywords`) for discovery from 2027-01-05.
+- README documents the Rovo/MCP capabilities and constraints. Reader permissions are re-checked
+  through `infrastructure/authorization/confluence-authorization.js`
+  (`authorize().onConfluenceContent(id).canRead()`, fail closed): `readAnnotationView` returns a
+  restricted view (no title/findings) before any store read; `searchFindings` checks each distinct
+  candidate document once (candidate query hard-capped at 50) and filters inaccessible pages;
+  `requestAnalysis` and `verifyAnnotation` refuse unauthorised pages with `NOT_AUTHORIZED`.
+  Tests: authorization adapter, search use case, SQL search query, TiDB integration search,
+  verdict/request use cases, manifest/action wiring (`test/actions.test.js`).
 
 **Acceptance.** Each action appears in Rovo Studio; `get-page-findings` returns byte-identical JSON to
 the `getAnnotations` resolver for the same page; an action never calls the model.
@@ -275,6 +301,13 @@ nothing, not an error).
 
 **Effort.** 0.25 day on top of W2.
 
+**Built (2026-12-18).** `rovo:mcp` module `docwiz-mcp` exposes the two GET actions
+(`get-page-findings`, `search-findings`) as tools. `request-analysis` and `verify-annotation` are
+deliberately absent from the tool list until the cost guard and permission checks land. `app.rovo`
+metadata is in `manifest.yml` (`tag: docwiz`, description ≤100 chars, keywords ≤50 chars). External
+exposure still needs the admin to enable it per site; space exclusions are enforced in
+`searchFindings`.
+
 ---
 
 ### W6 — Frontend UI
@@ -360,9 +393,32 @@ history survives and a restore re-indexes it. `listBySpace` hides trashed rows b
 limit: a space too large to crawl in one invocation never satisfies "saw the whole space", so its
 deletions are not detected until the sweep is split into a listing pass and an indexing pass.
 
-**Still open.** The admin surface (W11) is what writes `index.spaces`; until then the trigger logs
-`no_spaces_configured`. No retention policy yet. The corpus has no structural links, so W10 needs
-title-mention resolution in text.
+**Post-review hardening (2026-12-18).** Six fixes from the W9/corpus review, all landed:
+
+1. **Tombstone grace.** A page created during a crawl by the analysis path has a row the listing
+   never saw; `retireVanishedDocuments` now retires only rows with `updated_at` older than the
+   run start, and `listDocumentIds` excludes already-trashed rows so sweep counts stop inflating.
+2. **Free indexing is no longer coupled to the paid gate.** An over-budget event still queues an
+   *index-only* job (`indexOnly: true` in the body, separate `indexJobId` namespace, job kind
+   `index`); the analysis consumer refreshes blocks/links/version via `fetchAndIndexDocument`
+   and writes no ledger row. The version's analysis claim stays free for a later event.
+3. **Version retention.** `RETAINED_VERSIONS = 3` (`ports/corpus-repository.js`);
+   `replaceDocumentVersion` prunes block/link rows older than the retained window. Version-history
+   rows are kept (small, and the authorship record).
+4. **Crawl queue + stop.** `enqueue-crawl.js` + `crawl-space` consumer (`crawl` queue, 900 s,
+   `handlers/consumers/crawl-space.js`) wrap `indexSpace` for one space, so the 25 s settings
+   resolver's "Index this space" works. `index.stop:<spaceKey>` is checked between listing pages;
+   a stopped run finishes `stopped`, keeps its cursor, and consumes the flag.
+5. **User-scoped space picker.** `ConfluenceSource.listSpaces()` uses `.asUser()` (the app
+   identity can see more spaces than the admin opening settings), returns `{ items, nextCursor }`,
+   and is capped at 10 × 250 spaces. `FixtureSource` implements the same port shape.
+6. **Settings backend writes only the existing keys** (`index.spaces`, `excluded_spaces`,
+   `analysis.daily_token_budget`, the calibration thresholds — see W11 below). No new key names.
+
+**Still open.** W10 needs title-mention resolution in text (structural links are captured). A space
+too large to crawl in one invocation never satisfies "saw the whole space", so its deletions wait
+for a split listing/indexing pass. Per-space retention overrides are not built (the default window
+of 3 versions is global).
 
 **What exists today.** Nothing that indexes. `listDocuments` is implemented against v2 with cursor
 pagination and has tests, but **no use case, handler or schedule calls it**. `index_state` is written
@@ -488,6 +544,36 @@ completion → see counts. Nothing runs before the admin acts. Stopping and rest
 cursor. Lowering the cap to zero stops analysis but not indexing.
 
 **Effort.** 1 day.
+
+**Built.** `core/use-cases/admin-settings.js` holds `readSettings`, `saveSettings`, `startIndex`,
+`stopIndex`, `getProgress`, `recordInstall`; the resolvers in
+`resolvers/confluence-global-settings.js` are thin wrappers over it, and the UI Kit screen lists
+every space with its state, counts and two buttons. Notes worth keeping:
+
+- **One consumer, not two.** The crawl is `crawl-space` on the `crawl` queue
+  (`handlers/consumers/crawl-space.js`), fed by `enqueue-crawl.js`. Forge delivers a queue message
+  as `event.body`, so the enqueue wraps the payload; a handler reading `event.spaceKey` would see
+  nothing. This bit was worth the merge: two consumers on one queue would have raced.
+- **Stop is a config flag, not a kill.** `index.stop:<spaceKey>` is read by `indexSpace` between
+  pages of results, so a stopped run finishes nothing mid-page and keeps its cursor. Starting
+  clears the flag, so a stop that lands between the click and the invocation cannot swallow the
+  next run.
+- **Empty box means delete the key.** The screen shows *stored* caps, not effective ones, so an
+  unconfigured site opens with empty boxes and the built-in defaults in the help text. Writing the
+  default value down would pin it and silently break later default changes.
+- **The listing is allowed to fail.** If Confluence refuses the space list, the screen still
+  renders the configured spaces with the error, because caps and exclusions must stay editable.
+- **Install does nothing but record itself.** No crawl, no queue message: the first screen says
+  "pick a space", which is the whole point of the section above.
+- **The picker is `.asUser()`, the crawl is `.asApp()`** (see hardening item 5). `readSettings`
+  surfaces the source's own 10 x 250 cap as `listingTruncated` rather than pretending the first
+  2,500 spaces are the whole site.
+- **The stop flag is blanked, not deleted**, by both `startIndex` and the crawl that consumes it,
+  so the two paths cannot disagree about what "no stop requested" looks like.
+- **Not surfaced yet:** `RETAINED_VERSIONS` (hardening item 3) is global, so the screen shows no
+  retention control. If per-space retention lands, it belongs beside the caps.
+- **URL.** `/wiki/admin/forge/apps/<appId>/<envId>/<moduleKey>` — the dev environment id is in the
+  path, which is why the tunnel renders it.
 
 ---
 
@@ -689,27 +775,26 @@ Never cut: E0, W6's verify button, W1's honesty, the credit cap.
 
 ---
 
-## 6. Definition of done
+## 6. Definition of done — status at 8.2.0 (2026-12-19)
 
-- [ ] Production install on a clean site analyses a page after an edit, with no manual step.
-- [ ] Macro renders findings with author, owner and verifier visibly distinct.
-- [ ] A finding can be verified, and the event log records who and when.
-- [ ] Rovo action and MCP tool both return the same payload as the resolver.
-- [ ] TWG enrichment degrades to nothing when unavailable, without failing the read.
-- [ ] Deleted page shows "deleted", not stale findings.
-- [ ] A fresh install leads to insight without anyone editing SQL: pick a space in settings, watch it
-      index, see the numbers on the dashboard.
-- [ ] A whole space is indexed with zero model calls, and a run killed mid-crawl resumes without
-      duplicates.
-- [ ] A six-sentence page yields at most three defensible findings, pinned by a fixture suite.
-      _(Not met by prompt v3 alone — measured 6 ranked findings, count unchanged. Remaining lever
-      is the view (critical/high by default) or a golden-validated density cap. See W13.)_
-- [ ] Two documents disagreeing about the same milestone produce exactly one contradiction finding,
-      carrying both quotes and links to both pages.
-- [ ] Cost guard and kill switch exist and are tested.
-- [ ] Privacy statement, Marketplace listing submitted, install link works for a stranger.
-- [ ] Demo video under 5 minutes, public on YouTube.
-- [ ] All suites green; `forge lint` clean; deployed version recorded.
+Status is evidence, not intent: `met` means someone ran it or a test asserts it.
+
+| Criterion | Status | Evidence |
+| --- | --- | --- |
+| Production install on a clean site analyses a page after an edit, with no manual step | **not met** | `production` holds an older build and has no installation; development is installed but was not driven end to end on a clean site |
+| Macro renders findings with author and verifier visibly distinct | **met** | `confluence-macro.jsx` "Edited by" + verdict actor; ownership note added so the absence of an owner is stated, not implied |
+| A finding can be verified, and the event log records who and when | **met** | `annotation_events` append-then-project; `recordVerdict` tests |
+| Rovo action and MCP tool both return the same payload as the resolver | **partial** | one use case behind all three, but no assertion compares the payloads; `actions.test.js` only pins which tools are exposed. The three mutating actions are declared but unreferenced by any Rovo/automation module, so only the MCP read tools are agent-callable |
+| Teamwork Graph enrichment degrades to nothing when unavailable | **not applicable** | TWG is not shipped; no scopes are requested (see AGENTS.md) |
+| Deleted page shows "deleted", not stale findings | **partial** | 404 pages are tombstoned and their job closed; no live check of the rendered state |
+| A fresh install leads to insight without anyone editing SQL | **not met** | needs the production install; settings now requires a saved space selection before indexing |
+| A whole space is indexed with zero model calls, and a run killed mid-crawl resumes without duplicates | **met in tests** | `index-space` claim tokens + stop flag; not run on the full seeded space |
+| A six-sentence page yields at most three defensible findings | **not met** | cap is 12 and the floor keeps 27/30 on five documents; the view lever is now pulled (critical/high by default, medium/low counted), a density cap is not implemented |
+| Two documents disagreeing about the same milestone produce exactly one contradiction finding | **not met** | W10 not built |
+| Cost guard and kill switch exist and are tested | **met in tests, unverified live** | `budget.js` + `llm_usage`; the Forge SQL smoke test in AGENTS.md has not been run |
+| Privacy statement, Marketplace listing submitted, install link works for a stranger | **not met** | none of the three exists |
+| Demo video under 5 minutes, public on YouTube | **not met** | — |
+| All suites green; `forge lint` clean; deployed version recorded | **met** | 581 unit tests pass; `forge lint` 0 errors, 3 `valid-module-required` warnings; 8.2.0 on Confluence + Jira development |
 
 ---
 
@@ -735,3 +820,171 @@ Still open:
 6. **Contradiction category: new vocabulary entry, or a flag on `risk`?** Recommendation: a new
    category. It is a different object, the UI must group it separately, and the taxonomy is the one
    place where a sloppy shortcut becomes a query nobody can write later.
+
+---
+
+## 8. Product backlog — brainstorm (2026-12-18)
+
+Ranked by demo impact per hour of work, not by how clever it is. The durable frame is
+**document intelligence and review handoff**: findings with evidence and human review stay in
+Confluence; actionable work is handed off to Jira; the review ledger is the asset.
+
+### Build next (high impact / low-to-medium effort)
+
+1. **Finding drift timeline.** Re-analysis already supersedes, retires (with reason) and inserts
+   findings, and stores page versions/authors. Narrate the diff: *still present*, *resolved by the
+   edit*, *newly introduced*, *suppressed by calibration* — e.g. “Between v4 and v5, Priya resolved
+   2 risks and introduced 1 deadline.” Turns “documents drift” from a claim into a visible feed;
+   edit a paragraph live and watch findings flip. Primitives exist; no new model calls.
+2. ~~**`reason` + `nextStep` on the macro card.**~~ **Done (8.0.0):** the macro card and its finding
+   modal render both, labelled as the model's words (`confluence-macro.jsx`).
+3. ~~**Sensitivity from Confluence labels.**~~ **Done (8.0.0):** `core/sensitivity.js` maps page
+   labels to a level, keeps the label that produced it, and says "not classified" when there is
+   none. Shown as a dashboard column and in the Inspect modal.
+4. **Freshness / review-debt scoreboard.** Per space: never analysed, changed since analysis,
+   oldest unverified finding, findings unverified > 14 days (from `annotation_events`). Turns the
+   dashboard from a list into a management view.
+5. **Weekly Rovo/MCP digest.** A read-only action such as `digest-findings(spaceKey)` composed
+   from existing search/dashboard: “12 findings need attention: 3 critical, 2 stale pages, 4
+   unverified for 14+ days.” Mostly composition; feeds the Rovo/MCP bonus.
+6. **Jira handoff — implemented in code (2026-12-18); live deploy pending.** Create a Jira task
+   from one finding on explicit reviewer click (`.asUser()`, idempotent link): quote excerpt, why
+   it matters, suggested next step, page link/version and finding id; target project key + issue
+   type configured in global settings (default `Task`); returned key stored in `annotation_links`
+   (`target_type='jira_issue'`, `relation='tracked_by'`) with a deterministic `linked` audit event;
+   dashboard Inspect view displays linked issues and exposes **Create Jira task**; Rovo action
+   `link-jira-issue` (`CREATE`, explicit instruction only) calls the same use case. Only
+   `write:jira-work` is requested (no `read:jira-work` picker yet); adding the scope is a major
+   version bump + admin re-consent. **Still to do live:** run `forge lint`/deploy (not logged in
+   in sandbox) and verify the Confluence-installed app can call Jira on the site (product
+   install/compatibility). Read-only promise updated: “read-only against Confluence; writes only
+   to Jira on explicit request”.
+7. **Audit / coverage export.** CSV/JSON of page, version, finding, verifier, date, and what was
+   never reviewed, plus a printable per-space review-status summary. The artifact a compliance
+   buyer purchases.
+
+### Stronger differentiators (build if time)
+
+- **Re-confirmation after change:** when a verified finding's quote/page version changes, mark it
+  *needs re-verification* and surface the original verifier/owner. Extends append-only verdicts
+  into a workflow.
+- **Reference graph from stored `document_links`:** “this decision is cited by 6 pages”, “this
+  page links to an outdated policy”, incoming references on the dashboard.
+- **Duplicate / canonical-content detection:** `document_blocks.fingerprint` already exists;
+  shingle/MinHash finds copied policy paragraphs across spaces — “same clause appears in 4 places,
+  only one verified”.
+- **Scoped contradiction detection (W10, not generic pairwise):** only candidates sharing category
+  + deterministic entity (money/date/owner) with different values; one budgeted model call per
+  shortlisted pair; show both quotes/pages. Start with dates and money.
+- **Reviewer assignment from real metadata:** page author, space owner via Teamwork Graph, or Jira
+  assignee — never parse a name out of prose.
+- **Review notes + audit browser:** `annotation_events.payload_json` already supports `note`; add
+  an optional note to verify/reject and a finding history view.
+- **Batch triage / saved views:** needs review, stale page, unverified > 14 days, critical; bulk
+  verify/reject with explicit confirmation; deep links.
+- **Pre-crawl cost/time estimate:** `token_estimate` exists per document; show estimated tokens/
+  pages before “Start indexing” and support a small sample/dry-run for time-to-first-value.
+- **Prompt A/B / calibration panel:** useful engineering evidence and judges; lower buyer value;
+  keep as admin/internal quality page.
+- **Inline markup / shadow clone (W7):** highest wow but offset-drift risk; defer until core
+  value is proven.
+- **Onboarding activation:** guided “Analyze this page now” empty state and a sample-space preview;
+  target time-to-first-value under ten minutes.
+
+### Avoid / defer
+
+- **“Ask this space” RAG:** Forge LLM has no embeddings/vector store; keyword+rerank demos worse
+  than structured findings/search.
+- **Free-text owner extraction (W1 regex from prose):** guessing “Owner: Priya” conflicts with the
+  no-invented-attribution promise; use page metadata, Teamwork Graph, or Jira assignee.
+- **All-pairs cross-document contradiction detection:** cost curve is brutal; only the
+  entity+attribute-gated, capped version above.
+- **Auto-creating Jira issues or auto-applying labels:** keep every write an explicit human action.
+
+### Ownership split — next moves
+
+**Assistant has built in code (needs your deploy/live checks):**
+1. **Jira handoff end-to-end:** Jira project/issue-type settings, `write:jira-work` manifest
+   scope, user-scoped Jira v3 client (ADF description + remote link), create-issue use case,
+   idempotent link + `linked` audit event, dashboard Inspect modal **Create Jira task** and
+   linked-issue display, plus the `link-jira-issue` Rovo CREATE action. Unit + integration tests
+   are green.
+2. **Product review fixes:** one-click Analyze sweep, permission-consistent dashboard/digest,
+   unified review status, verified→needs-reverification carry-forward, stale-copy/digest fixes,
+   and unused Teamwork Graph scopes/UI removed.
+
+**You will build / do now:**
+1. **Deploy the Jira handoff (major version):** run `forge lint` and
+   `forge deploy --approve MAJOR_VERSION_RULE`, then `forge install --upgrade` and approve the
+   new `write:jira-work` scope. Set a Jira project key + issue type in Docwiz settings, open a
+   finding's Inspect modal, click **Create Jira task**, and report whether the Confluence app can
+   call Jira on the site (or what product-install/compatibility requirement appears). Also check
+   the remote link appears on the Jira issue. Record the result in `AGENTS.md`.
+2. **Verify the review fixes on the seeded library:** run Index then Analyze from settings on a
+   space with unanalyzed pages, confirm dashboard totals/coverage match only readable pages, edit
+   a page with a verified finding and confirm it returns as **Needs re-verification**.
+3. **Freshness/review-debt scoreboard** (never analysed / stale / unverified > N days) on the
+   dashboard, keeping edits to dashboard files.
+
+### Product review fixes (2026-12-18)
+
+Applied after the full product review:
+
+1. **Corpus-wide analysis:** `start-space-analysis.js` + settings **Analyze** button queues every
+   unanalyzed/stale indexed page, deduped per version and bounded by the daily token budget;
+   `startIndex` now requires a saved space selection before crawling.
+2. **Permission-consistent dashboard/digest:** counts, coverage, rollup and drift aggregate only
+   over readable document ids; a reader with no readable pages gets zeros (never unfiltered
+   totals); coverage cap at 500 pages is labelled partial. Search pages through candidates so
+   hidden pages cannot fill the 50-row cap. Digest headline marks capped page counts as “at least”.
+3. **One review model:** every model finding starts as `needs_verification`; legacy `inferred`
+   rows count as Needs review and are matched by the Needs review filter; UI labels/statuses are
+   aligned across macro, dashboard, byline, context menu and digest.
+4. **Re-verification after edits:** verified findings are carried into the new version as
+   `needs_reverification` (or the matching new model finding gets that status), old rows are
+   superseded with `reverify_after_edit`, and the verdict events remain in history.
+5. **Jira handoff:** added Jira remote link back to the Confluence page, optional `siteUrl` input
+   on the Rovo action, derived link from the created issue URL when omitted, and non-fatal
+   handling of remote-link failure.
+6. **Consent hygiene:** removed unused Teamwork Graph scopes and the raw Test Teamwork Graph
+   control from settings; stale-banner copy no longer promises automatic analysis when budget or
+   exclusions pause it.
+7. **Proof and reach (second review):** published `EVALUATION.md` + `evaluation/golden-baseline.json`
+   (golden-fixture precision 51.9%, recall 70.0%, zero attribution-policy violations;
+   `npm run eval:golden`) — superseded by the labelled 14-page measurement below
+   (88.5% precision / 86.3% recall strict, 97.4% / 95.0% claim-level, zero attribution-policy
+   violations; `npm run eval:library`); added dashboard **This week** digest panel and `ROVO_AGENT.md`;
+   memoised permission checks per resolver/action invocation with one Authorize-failure warning;
+   added **Create Jira task** + linked issue on verified findings in the macro; 404 pages are
+   tombstoned and their job closed without retry; removed the long owner TODO from Inspect.
+
+**Remaining live/manual (as of 8.6.0, 2026-12-19):** the deploy half is done — `forge lint` is 0
+errors (3 `valid-module-required` warnings), 8.6.0 is deployed to development with `write:jira-work`, and
+both the Confluence and Jira installations were upgraded and re-consented. Still unrun:
+
+1. **The Jira click.** Set a project key + issue type in settings, open a finding's Inspect view,
+   press **Create Jira task**, confirm the issue and its remote link. This is the only check that
+   the Confluence-installed app can reach Jira on the site. Record the result in `AGENTS.md`.
+2. ~~The budget smoke test~~ — **done 2026-12-19** on builds 8.3.0–8.5.0. Forge SQL accepts the
+   per-space `JOIN`/`COALESCE(SUM(...))` sum; with the key set to `0` the event logged
+   `indexOnly:true, reason:'budget_exceeded', usedTokens:3518, budgetTokens:0` and queued no model
+   call; raising the budget queued and ran the analysis. Details and the exact log lines are in
+   `AGENTS.md`.
+3. **The review fixes on the seeded library:** Index then Analyze from settings; confirm dashboard
+   totals only count readable pages; edit a page with a verified finding and confirm it returns as
+   **Needs re-verification**.
+4. **Distribution:** `forge deploy -e production`, install there, then the privacy statement, the
+   install link and the Marketplace listing — a judge cannot install the app today.
+Still backlog (not defects): audit CSV export/history browser, owner resolution from real
+metadata, scoped contradiction detection, and a second adjudicator for the label set.
+
+**Labelled measurement — done 2026-12-19.** All 14 seeded sample pages are labelled
+(`test/fixtures/sample-library/`, 82 hand labels against the real page ids) and scored by
+`npm run eval:library`: 88.5% precision / 86.3% recall strict, 97.4% / 95.0% claim-level, zero
+attribution-policy violations, two runs. `EVALUATION.md` publishes the method, the by-category
+table and the one reproducible weakness (money used as an approval threshold is filed as
+`requirement`/`decision`).
+
+**Next after those:** measurement pass on the seeded sample library (hand-label a slice of the 14
+pages, publish precision/recall and false-positive examples), then audit export and scoped
+contradiction detection. Keep the never-cut list: E0, verify, honest authorship, credit cap.

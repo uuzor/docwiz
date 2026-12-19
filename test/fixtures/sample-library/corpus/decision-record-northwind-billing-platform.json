@@ -1,0 +1,15 @@
+{
+  "documentId": "5799937",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Decision Record — Northwind Billing Platform",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:11.115Z",
+  "labels": [],
+  "bodyStorage": "<h2>Context</h2><p>The legacy billing ledger requires manual month-end reconciliation and cannot produce audit-ready invoice history.</p>\n<h2>Decision</h2><p>We adopt Northwind as the billing platform of record and retire the legacy ledger in Q2 2027.</p>\n<h2>Consequences</h2><p>All invoices must be reproducible from the ledger for seven years. The platform team owns the migration runbook.</p>\n<h2>Risks</h2><p>Northwind's EU data residency option has not been contracted yet, and its absence may block European customers.</p>\n<h2>Dependencies</h2><p>Cutover depends on the March reconciliation pilot.</p>\n<h2>Actions</h2><p>Dana Okafor to obtain legal review of the Northwind data processing addendum by 10 February 2027.</p>"
+}

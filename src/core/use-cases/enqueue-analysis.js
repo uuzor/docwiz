@@ -1,7 +1,7 @@
 import { readDailyTokenBudget } from '../analysis-settings.js';
 import { budgetDecision } from '../budget.js';
 import { EXCLUDED_SPACES_KEY, isSpaceExcluded, parseExcludedSpaces } from '../corpus.js';
-import { analysisJobId } from '../ids.js';
+import { analysisJobId, indexJobId } from '../ids.js';
 import { parsePageEvent } from '../page-event.js';
 
 /**
@@ -23,36 +23,34 @@ export async function enqueueAnalysis(
     return { queued: false, reason: 'space_excluded', spaceKey: parsed.spaceKey };
   }
 
-  // The budget gate runs before the job claim, on purpose: a version refused for
-  // budget reasons must stay claimable — by tomorrow's event, by a reconciliation
-  // sweep, or after the admin raises the cap. Claiming first would burn the version
-  // the way `already_analyzed` does. The sum is only read when a budget is actually
-  // configured, so the common unconfigured path costs no ledger query.
-  // The manual macro path does not come through here and is not gated (see core/budget.js).
-  // A spaceless event cannot attribute spend to any space, so it fails open like a
-  // malformed budget value: verified payloads always carry space.key, and refusing
-  // the event would lose it to a sum query that has no space to sum for.
+  // The budget gate decides how much work to queue, not whether the page is seen:
+  // indexing costs no credits, so an over-budget space still gets its corpus refreshed
+  // through an index-only job, and only the model call is deferred. The sum is only
+  // read when a budget is actually configured, so the common unconfigured path costs
+  // no ledger query. The manual macro path does not come through here and is not
+  // gated (see core/budget.js). A spaceless event cannot attribute spend to any
+  // space, so it fails open like a malformed budget value: verified payloads always
+  // carry space.key, and refusing the event would lose it to a sum query that has
+  // no space to sum for.
+  let budgetRefusal = null;
   if (llmUsageRepository && parsed.spaceKey) {
     const budgetTokens = await readDailyTokenBudget({ configRepository, spaceKey: parsed.spaceKey });
     if (budgetTokens !== null) {
       const usedTokens = await llmUsageRepository.sumTokensForSpaceOnDay(parsed.spaceKey, { dayStart: parsed.at });
       const decision = budgetDecision({ usedTokens, budgetTokens });
-      if (!decision.allowed) {
-        return {
-          queued: false,
-          reason: 'budget_exceeded',
-          spaceKey: parsed.spaceKey,
-          usedTokens: decision.usedTokens,
-          budgetTokens: decision.budgetTokens,
-        };
-      }
+      if (!decision.allowed) budgetRefusal = decision;
     }
   }
+  const indexOnly = budgetRefusal !== null;
 
-  const jobId = analysisJobId({ documentId: parsed.documentId, versionNumber: parsed.versionNumber });
+  // Index-only work claims its own job id namespace: satisfying a version's claim
+  // with a corpus refresh must not burn that version's analysis claim.
+  const jobId = indexOnly
+    ? indexJobId({ documentId: parsed.documentId, versionNumber: parsed.versionNumber })
+    : analysisJobId({ documentId: parsed.documentId, versionNumber: parsed.versionNumber });
   const claimed = await jobRepository.claim({
     jobId,
-    kind: 'analysis',
+    kind: indexOnly ? 'index' : 'analysis',
     documentId: parsed.documentId,
     requestedBy: parsed.requestedBy,
     at: parsed.at,
@@ -70,7 +68,8 @@ export async function enqueueAnalysis(
 
   // An event can arrive for a version we already analyzed — a page restored, or a delivery that
   // overtook a manual run. The job is closed as skipped rather than left queued forever.
-  if (document?.analyzedVersion !== null && document?.analyzedVersion >= parsed.versionNumber) {
+  // Index-only jobs skip this check: refreshing the corpus is the point, analysed or not.
+  if (!indexOnly && document?.analyzedVersion !== null && document?.analyzedVersion >= parsed.versionNumber) {
     await jobRepository.finish(jobId, 'skipped', parsed.at, null);
     return { queued: false, reason: 'already_analyzed', jobId };
   }
@@ -82,6 +81,7 @@ export async function enqueueAnalysis(
         requestedAt: parsed.at.toISOString(),
         requestedBy: parsed.requestedBy,
         jobId,
+        ...(indexOnly ? { indexOnly: true } : {}),
       },
     });
   } catch (error) {
@@ -91,5 +91,18 @@ export async function enqueueAnalysis(
     throw error;
   }
 
-  return { queued: true, jobId, documentId: parsed.documentId, version: parsed.versionNumber };
+  return {
+    queued: true,
+    jobId,
+    documentId: parsed.documentId,
+    version: parsed.versionNumber,
+    ...(indexOnly
+      ? {
+          indexOnly: true,
+          reason: 'budget_exceeded',
+          usedTokens: budgetRefusal.usedTokens,
+          budgetTokens: budgetRefusal.budgetTokens,
+        }
+      : {}),
+  };
 }

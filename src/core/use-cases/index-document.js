@@ -66,6 +66,10 @@ export async function writeIndexedVersion({ documentId, snapshot, text, document
     indexedAt: current?.indexedAt ?? null,
     lastAnalyzedAt: current?.lastAnalyzedAt ?? null,
     updatedAt: now,
+    // A source that could not read labels reports none, which is different from "the page has no
+    // labels". Keeping the stored set in that case avoids erasing a real restriction because of a
+    // transient 403.
+    labels: Array.isArray(snapshot.labels) ? snapshot.labels : (current?.labels ?? []),
   });
 
   const written = await corpusRepository.replaceDocumentVersion({ documentId, versionNumber: version, blocks, links });
@@ -92,6 +96,19 @@ export async function writeIndexedVersion({ documentId, snapshot, text, document
 }
 
 /**
+ * Labels for pages indexed before they were collected. One request, no body, no model — and only
+ * when the stored value is null, which is what "never read" means. Without this the sensitivity
+ * chip would stay dark on the whole existing corpus until somebody happened to edit each page.
+ */
+async function backfillLabels({ documentId, source, documentRepository, existing }) {
+  if (existing.labels !== null || typeof source.fetchLabels !== 'function') return false;
+
+  const labels = await source.fetchLabels(documentId);
+  await documentRepository.setLabels(documentId, { labels });
+  return true;
+}
+
+/**
  * Fetches one page and indexes it. Two skips keep a repeated crawl cheap, and both are safe because
  * `indexed` means the blocks for `current_version` were written:
  * - the page's version is the one already indexed, so its body is never fetched;
@@ -107,7 +124,16 @@ export async function indexDocument({ ref, source, documentRepository, corpusRep
 
   const existing = await documentRepository.findById(ref.documentId);
   if (existing?.indexState === 'indexed' && existing.currentVersion === ref.version) {
-    return { documentId: ref.documentId, version: ref.version, skipped: true, reason: 'unchanged', blocks: 0, links: 0 };
+    const labelsBackfilled = await backfillLabels({ documentId: ref.documentId, source, documentRepository, existing });
+    return {
+      documentId: ref.documentId,
+      version: ref.version,
+      skipped: true,
+      reason: 'unchanged',
+      blocks: 0,
+      links: 0,
+      labelsBackfilled,
+    };
   }
 
   const snapshot = await source.fetchDocument(ref.documentId);
@@ -130,4 +156,20 @@ export async function indexDocument({ ref, source, documentRepository, corpusRep
   }
 
   return writeIndexedVersion({ documentId: ref.documentId, snapshot, text, documentRepository, corpusRepository, now, existing });
+}
+
+/**
+ * Fetches one document by id and refreshes its corpus rows, with no model call.
+ * This is the budget-exhausted path: the daily token budget gates *spending*, and
+ * indexing spends nothing, so an edit that arrives while a space is over budget
+ * still refreshes blocks/links/version history through the analysis queue with
+ * `indexOnly: true` instead of being dropped until the window resets.
+ */
+export async function fetchAndIndexDocument({ documentId, source, documentRepository, corpusRepository, now }) {
+  if (!documentId) throw new TypeError('fetchAndIndexDocument needs a documentId');
+  assertInstant(now, 'fetchAndIndexDocument now');
+
+  const snapshot = await source.fetchDocument(documentId);
+  const text = source.extractText(snapshot);
+  return writeIndexedVersion({ documentId, snapshot, text, documentRepository, corpusRepository, now });
 }

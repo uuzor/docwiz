@@ -39,3 +39,21 @@ test('manifest handler paths resolve to files under src/', async () => {
     assert.match(source, /export[^\n]*\bhandler\b/, `${file} exports no handler`);
   }
 });
+
+// Teamwork Graph scopes fail silently when missing: the API answers 200 with empty data, which
+// looks like "this user has no teams" rather than "the app may not ask". A manifest regression
+// would therefore be invisible in the UI, so it is asserted here instead.
+test('the manifest does not request Teamwork Graph scopes before owner resolution ships', async () => {
+  const manifest = await readFile(new URL('../manifest.yml', import.meta.url), 'utf8');
+
+  for (const scope of ['read:graph:user:atlassian', 'read:graph:team:atlassian']) {
+    assert.doesNotMatch(manifest, new RegExp(`-\\s*${scope}\\b`), `unused scope ${scope} should not be requested`);
+  }
+});
+
+test('the manifest requests Jira write access for the explicit handoff only', async () => {
+  const manifest = await readFile(new URL('../manifest.yml', import.meta.url), 'utf8');
+
+  assert.match(manifest, /-\s*write:jira-work\b/);
+  assert.doesNotMatch(manifest, /-\s*read:jira-work\b/, 'no project picker means no Jira read scope yet');
+});

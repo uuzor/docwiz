@@ -74,4 +74,19 @@ export class FixtureSource extends DocumentSource {
   extractText(snapshot) {
     return storageToText(snapshot.bodyStorage);
   }
+
+  /** Distinct spaces present in the fixture corpus, for settings tests. */
+  async listSpaces() {
+    const items = new Map();
+    for (const doc of (await this.load()).values()) {
+      if (!doc.spaceKey || items.has(doc.spaceKey)) continue;
+      items.set(doc.spaceKey, {
+        spaceId: String(doc.spaceId ?? ''),
+        spaceKey: String(doc.spaceKey),
+        name: String(doc.spaceKey),
+        type: 'global',
+      });
+    }
+    return { items: [...items.values()], nextCursor: null };
+  }
 }

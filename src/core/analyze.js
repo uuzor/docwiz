@@ -7,6 +7,10 @@ import { CATEGORIES, MAX_QUOTE_EXCERPT, priorityRank } from './taxonomy.js';
 /** Below this, a human has to look before anyone acts on it. */
 export const MIN_CONFIDENCE = 0.7;
 
+/** Model prose is a sentence for a reviewer, not a document: capped, and flattened to one line. */
+export const MAX_REASON = 140;
+export const MAX_NEXT_STEP = 140;
+
 /**
  * Turns model output into annotations. Everything here is deterministic: the model only
  * proposes quotes and categories, and every proposal is checked against the real document.
@@ -53,6 +57,11 @@ export function buildAnnotations({
     }
 
     const excerpt = text.slice(span.start, span.end);
+    // Both are the model's words, shown beside the quote so a reviewer can check them against it.
+    // They are never facts about people: ownership stays null until a deterministic extractor
+    // resolves it (W1), so nothing the model says here can become attribution.
+    const reason = cleanText(candidate.reason, MAX_REASON);
+    const nextStep = cleanText(candidate.nextStep, MAX_NEXT_STEP);
     const quoteHash = hashQuote(excerpt);
     const ranking = scorePriority({
       category: candidate.category,
@@ -72,9 +81,9 @@ export function buildAnnotations({
       versionNumber,
       category: candidate.category,
       priority: ranking.priority,
-      status: needsVerification(candidate.confidence, author, minConfidence)
-        ? 'needs_verification'
-        : 'inferred',
+      // Every model finding starts awaiting human review. Confidence is shown to the reviewer as
+      // a signal, never as a reason to skip the human step the product promises.
+      status: 'needs_verification',
       confidence: candidate.confidence,
       anchorType: 'page-xhtml',
       blockId: segment?.id ?? null,
@@ -82,6 +91,8 @@ export function buildAnnotations({
       spanEnd: span.end,
       quoteHash,
       quoteExcerpt: excerpt.slice(0, MAX_QUOTE_EXCERPT),
+      reason,
+      nextStep,
       authorAccountId: author?.accountId ?? null,
       authorSource,
       createdAt,
@@ -101,7 +112,8 @@ export function buildAnnotations({
   return { annotations, dropped };
 }
 
-function needsVerification(confidence, author, minConfidence) {
-  if (confidence === null || confidence < minConfidence) return true;
-  return !author?.accountId;
+function cleanText(value, max) {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text === '' ? null : text.slice(0, max);
 }

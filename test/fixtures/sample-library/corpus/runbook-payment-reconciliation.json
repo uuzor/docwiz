@@ -1,0 +1,15 @@
+{
+  "documentId": "5702005",
+  "sourceKind": "page",
+  "spaceKey": "solenym",
+  "spaceId": "4063244",
+  "title": "Runbook — Payment Reconciliation",
+  "version": 1,
+  "author": {
+    "accountId": "712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2",
+    "displayName": "Visualise Crypto"
+  },
+  "updatedAt": "2026-12-18T13:51:15.764Z",
+  "labels": [],
+  "bodyStorage": "<h2>Schedule</h2><p>Reconciliation must run every weekday before 07:00 UTC. Month-end reconciliation must be completed by the second working day of the following month.</p>\n<h2>Escalation</h2><p>The on-call engineer must escalate any variance over $10,000 to Finance immediately.</p>\n<h2>Risks</h2><p>Manual retries can create duplicate ledger entries.</p>\n<h2>Questions</h2><p>Should failed batches be retried automatically or after manual review?</p>"
+}

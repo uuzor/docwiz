@@ -88,7 +88,11 @@ Measured from the current Forge docs, not assumed.
 - The 128 MiB development cap is the binding constraint while building: snapshots and long
   quotes stay in Object Store, SQL holds hashes, spans and 280-character excerpts.
 
-### 3.6 Teamwork Graph
+### 3.6 Teamwork Graph — designed, not shipped
+
+**Status 2026-12-19:** no graph scope is requested and no code calls the API. What follows is the
+design for the day owner resolution ships; the constraints are verified, the query names are not.
+The interface currently states that no owner is assigned rather than implying one.
 
 - Called with **`api.asUser().requestTeamworkGraph(query, variables)`** only. Results are
   permission-filtered for that user, so two users can get different answers.

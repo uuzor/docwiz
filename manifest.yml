@@ -7,6 +7,11 @@ modules:
     - key: docwiz-db
       engine: mysql
   trigger:
+    # Records the installer and does nothing else. No crawl on install: the admin picks spaces.
+    - key: app-installed
+      function: app-installed-handler
+      events:
+        - avi:forge:installed:app
     - key: page-events
       function: page-events-handler
       events:
@@ -33,6 +38,133 @@ modules:
     - key: index-spaces
       function: index-spaces-handler
       interval: day
+  rovo:mcp:
+    # Read-only tools for custom agents in Rovo Studio and third-party MCP clients. The three
+    # mutating actions below (analysis requests, verdicts, Jira handoff) are deliberately not
+    # listed: external exposure stays read-only until the cost guard and permission re-checks
+    # land. The three action modules below are therefore declared but unreferenced: `forge lint`
+    # reports that as three `valid-module-required` warnings until a rovo:agent or
+    # automation:actionProvider module lists them.
+    - key: docwiz-mcp
+      name: docwiz
+      tools:
+        - get-page-findings
+        - search-findings
+        - attention-digest
+  action:
+    - key: get-page-findings
+      name: Get page findings
+      function: get-page-findings-fn
+      actionVerb: GET
+      description: Findings for one Confluence page (risks, decisions, deadlines, requirements,
+        financial and action items, open questions) with priority and verification status.
+        Read-only; never calls a model.
+      inputs:
+        documentId:
+          title: Confluence page id
+          type: string
+          required: true
+          description: "The numeric Confluence page (content) id to fetch findings for."
+    - key: search-findings
+      name: Search findings
+      function: search-findings-handler
+      actionVerb: GET
+      description: Findings across one Confluence space, optionally filtered by category or
+        priority. One space per call; excluded spaces return nothing. Read-only; never calls a
+        model.
+      inputs:
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: true
+          description: "The space key to search. One space per call."
+        category:
+          title: Category
+          type: string
+          required: false
+          description: "Optional category: decision, requirement, risk, deadline, financial, action or question."
+        priority:
+          title: Priority
+          type: string
+          required: false
+          description: "Optional priority: critical, high, medium or low."
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: "Maximum findings to return (1-50, default 20)."
+    - key: attention-digest
+      name: Weekly attention digest
+      function: attention-digest-fn
+      actionVerb: GET
+      description: What needs attention in one Confluence space, grouped by page and ordered by
+        priority, plus the findings that changed in the last week. Read-only; never calls a model.
+        Answers questions like "what needs attention in solenym this week?".
+      inputs:
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: true
+          description: "The space key to summarise. One space per call."
+        since:
+          title: Since
+          type: string
+          required: false
+          description: 'Optional ISO date (for example 2026-12-10) that starts the "what changed"
+            window. Defaults to seven days before now.'
+    - key: request-analysis
+      name: Request page analysis
+      function: request-analysis-fn
+      actionVerb: CREATE
+      description: Queue a fresh analysis for a Confluence page that has none or is stale.
+        Returns immediately; the analysis runs asynchronously and spends model budget.
+      inputs:
+        documentId:
+          title: Confluence page id
+          type: string
+          required: true
+          description: "The numeric Confluence page (content) id to analyze."
+    - key: verify-annotation
+      name: Verify or reject a finding
+      function: verify-annotation-fn
+      actionVerb: UPDATE
+      description: Record a human verdict (verified, rejected, resolved) on one finding as an
+        append-only audit event under the calling user's account. Findings are never deleted.
+        Call only on explicit user instruction.
+      inputs:
+        annotationId:
+          title: Annotation id
+          type: string
+          required: true
+          description: "The id of the finding to record a verdict for."
+        verdict:
+          title: Verdict
+          type: string
+          required: true
+          description: "One of: verified, rejected, resolved."
+        note:
+          title: Note
+          type: string
+          required: false
+          description: "Optional short note stored with the verdict event."
+    - key: link-jira-issue
+      name: Create a Jira task from a finding
+      function: link-jira-issue-fn
+      actionVerb: CREATE
+      description: Create one Jira task for a finding as the calling user and link it back to
+        the finding. Uses the configured Jira project and issue type; returns the existing link
+        if one is already recorded. Call only on explicit user instruction.
+      inputs:
+        annotationId:
+          title: Annotation id
+          type: string
+          required: true
+          description: "The id of the finding to hand off to Jira."
+        siteUrl:
+          title: Confluence site URL
+          type: string
+          required: false
+          description: "Optional Confluence site URL (for example https://your-site.atlassian.net/wiki) used to add a clickable page link to the task. When omitted, Docwiz derives it from the created Jira issue URL for a remote link."
   consumer:
     - key: schema-migration-consumer
       queue: schema
@@ -40,13 +172,25 @@ modules:
     - key: analyze-document-consumer
       queue: analysis
       function: analyze-document
+    - key: crawl-space-consumer
+      queue: crawl
+      function: crawl-space
   macro:
     - key: confluence-macro
       resource: main-ui-kit/entry
       render: native
       resolver:
         function: resolver
-      title: Macro
+      title: Docwiz findings
+      description: Shows the Docwiz findings for this page with their priority and verification status.
+  confluence:globalPage:
+    - key: confluence-dashboard
+      resource: main-ui-kit/entry-3
+      render: native
+      resolver:
+        function: resolver-3
+      title: Docwiz
+      route: docwiz
   confluence:globalSettings:
     - key: confluence-global-settings
       resource: main-ui-kit/entry-2
@@ -54,11 +198,38 @@ modules:
       resolver:
         function: resolver-2
       title: Global settings
+  confluence:contentBylineItem:
+    # Byline badge: dynamic title shows the count + highest priority; clicking opens a popup
+    # with the same permission-checked findings view as the macro (entry-4).
+    - key: docwiz-byline
+      resource: main-ui-kit/entry-4
+      render: native
+      resolver:
+        function: resolver
+      title: docwiz
+      tooltip: Open docwiz findings for this page
+      dynamicProperties:
+        function: byline-properties
+      viewportContainer: popup
+  confluence:contextMenu:
+    # Selecting text on a page offers "Check with docwiz": matches the selection against this
+    # page's findings and offers analysis when there is nothing yet.
+    - key: docwiz-context-menu
+      resource: main-ui-kit/entry-5
+      render: native
+      resolver:
+        function: resolver
+      title: Check with docwiz
+      description: Show docwiz findings that mention the selected text
   function:
     - key: resolver
       handler: confluence-macro.handler
     - key: resolver-2
       handler: confluence-global-settings.handler
+    - key: resolver-3
+      handler: confluence-dashboard.handler
+    - key: byline-properties
+      handler: handlers/byline/properties.handler
     - key: schema-migration
       handler: handlers/consumers/schema-migration.handler
       timeoutSeconds: 900
@@ -67,9 +238,28 @@ modules:
       timeoutSeconds: 900
     - key: page-events-handler
       handler: handlers/triggers/page-events.handler
+    - key: app-installed-handler
+      handler: handlers/triggers/app-installed.handler
     - key: index-spaces-handler
       handler: handlers/schedules/index-spaces.handler
       timeoutSeconds: 900
+    - key: crawl-space
+      handler: handlers/consumers/crawl-space.handler
+      timeoutSeconds: 900
+    # Action functions: no timeoutSeconds here — the lint rule rejects it on functions not
+    # referenced by a consumer module (the action ceiling itself is 55 s at runtime).
+    - key: get-page-findings-fn
+      handler: handlers/actions/get-page-findings.handler
+    - key: search-findings-handler
+      handler: handlers/actions/search-findings.handler
+    - key: attention-digest-fn
+      handler: handlers/actions/attention-digest.handler
+    - key: request-analysis-fn
+      handler: handlers/actions/request-analysis.handler
+    - key: verify-annotation-fn
+      handler: handlers/actions/verify-annotation.handler
+    - key: link-jira-issue-fn
+      handler: handlers/actions/link-jira-issue.handler
 permissions:
   scopes:
     # ConfluenceSource reads /wiki/api/v2/pages/{id} and /wiki/api/v2/spaces/{id}. API v2 only
@@ -78,17 +268,38 @@ permissions:
     - read:page:confluence
     - read:space:confluence
     - read:confluence-user
+    # Teamwork Graph is scoped per object type, and a missing scope returns empty data instead of
+    # an error. Owner/team resolution is not shipped yet, so no graph scopes are requested;
+    # adding them later is a deliberate major-version consent step with a user-visible feature.
     # Required by every Confluence page event (docs: events-reference/confluence).
     - read:confluence-content.summary
+    # Jira handoff only creates a task when a reviewer explicitly clicks Create Jira task (or
+    # invokes the CREATE action); it runs as that user and never reads boards/projects back, so
+    # no read:jira-work scope is requested. Adding this scope requires a major version and admin
+    # re-consent; the app must also be able to reach Jira on the site (verify on deploy).
+    - write:jira-work
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
     entry:
       entry: confluence-macro.jsx
       entry-2: confluence-global-settings.jsx
+      entry-3: confluence-dashboard.jsx
+      entry-4: confluence-byline.jsx
+      entry-5: confluence-context-menu.jsx
 app:
   runtime:
     name: nodejs26.x
     memoryMB: 256
     architecture: arm64
+  # Discovery metadata for Rovo Studio / MCP clients. Mandatory for rovo:mcp from 2027-01-05;
+  # tag <= 8 chars, description <= 100, combined keyword length <= 50.
+  rovo:
+    tag: docwiz
+    description: Find risks, decisions and deadlines in Confluence pages
+    keywords:
+      - confluence
+      - findings
+      - annotations
+      - risks
   id: ari:cloud:ecosystem::app/9c6719ee-23dd-458f-bed2-d9f2334b5963

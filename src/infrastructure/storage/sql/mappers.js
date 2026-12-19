@@ -23,4 +23,23 @@ export function toInteger(value) {
   return value === null || value === undefined ? null : Number(value);
 }
 
+/**
+ * A JSON array of strings in one TEXT column. Used for page labels, which are read as a set and
+ * never queried by name; anything unparseable reads as empty rather than throwing on a read path.
+ */
+export function parseJsonStringArray(value) {
+  if (value === null || value === undefined || value === '') return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function serializeJsonStringArray(values) {
+  if (!Array.isArray(values)) return null;
+  return JSON.stringify(values.filter((entry) => typeof entry === 'string' && entry !== ''));
+}
+
 export { isDuplicateKeyError } from '../../../core/sql-error.js';

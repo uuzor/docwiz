@@ -14,6 +14,36 @@ const PAGE = {
   body: { storage: { representation: 'storage', value: '<h2>Risks</h2><p>The launch is blocked on pricing.</p>' } },
 };
 
+test('listSpaces reads the space picker with the user identity, never the app identity', async () => {
+  const calls = [];
+  const source = new ConfluenceSource({
+    request: async () => {
+      throw new Error('the space picker must not call the app-scoped request');
+    },
+    userRequest: async (path) => {
+      calls.push(path);
+      return {
+        results: [
+          { id: 4063244, key: 'solenym', name: 'Solonym', type: 'global' },
+          { id: 4063245, key: 'ENG', name: 'Engineering' },
+        ],
+      };
+    },
+  });
+
+  const listed = await source.listSpaces();
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^\/wiki\/api\/v2\/spaces\?/);
+  assert.deepEqual(listed, {
+    items: [
+      { spaceId: '4063244', spaceKey: 'solenym', name: 'Solonym', type: 'global' },
+      { spaceId: '4063245', spaceKey: 'ENG', name: 'Engineering', type: null },
+    ],
+    nextCursor: null,
+  });
+});
+
 function makeSource({ page = PAGE, space = SPACE, spaces = [SPACE], pages = null, pageSize } = {}) {
   const calls = [];
   const source = new ConfluenceSource({
@@ -126,4 +156,72 @@ test('a failed request surfaces the status instead of returning an empty documen
   });
 
   await assert.rejects(() => source.fetchDocument('1'), /403/);
+
+  const missing = new ConfluenceSource({
+    request: async () => {
+      throw Object.assign(new Error('Confluence request failed with 404'), {
+        status: 404,
+        code: 'page_not_found',
+      });
+    },
+  });
+  await assert.rejects(
+    () => missing.fetchDocument('1'),
+    (error) => error.status === 404 && error.code === 'page_not_found',
+  );
+
+  const broken = new ConfluenceSource({
+    request: async () => {
+      throw Object.assign(new Error('Confluence request failed with 503'), {
+        status: 503,
+        code: 'confluence_request_failed',
+      });
+    },
+  });
+  await assert.rejects(
+    () => broken.fetchDocument('1'),
+    (error) => error.status === 503 && error.code === 'confluence_request_failed',
+  );
+});
+
+test('labels come from the page label endpoint, and personal ones are skipped', async () => {
+  const calls = [];
+  const source = new ConfluenceSource({
+    request: async (path) => {
+      calls.push(path);
+      if (path === '/wiki/api/v2/pages/4063482?body-format=storage') return PAGE;
+      if (path === '/wiki/api/v2/spaces/32901') return SPACE;
+      if (path.startsWith('/wiki/api/v2/pages/4063482/labels')) {
+        return {
+          results: [
+            { id: '1', name: 'confidential', prefix: 'global' },
+            { id: '2', name: 'mine', prefix: 'my' },
+            { id: '3', name: 'pii', prefix: 'global' },
+          ],
+        };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    },
+  });
+
+  const snapshot = await source.fetchDocument('4063482');
+
+  assert.deepEqual(snapshot.labels, ['confidential', 'pii']);
+  assert.ok(calls.some((path) => path.startsWith('/wiki/api/v2/pages/4063482/labels')));
+});
+
+test('a failed label read leaves the page without labels rather than failing the analysis', async () => {
+  const source = new ConfluenceSource({
+    request: async (path) => {
+      if (path === '/wiki/api/v2/pages/4063482?body-format=storage') return PAGE;
+      if (path === '/wiki/api/v2/spaces/32901') return SPACE;
+      if (path.startsWith('/wiki/api/v2/pages/4063482/labels')) throw new Error('403 Forbidden');
+      throw new Error(`unexpected path: ${path}`);
+    },
+  });
+
+  const snapshot = await source.fetchDocument('4063482');
+
+  assert.deepEqual(snapshot.labels, []);
+  assert.match(snapshot.bodyStorage, /launch is blocked/);
 });

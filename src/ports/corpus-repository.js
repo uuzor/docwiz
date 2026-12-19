@@ -2,7 +2,13 @@
  * The corpus layer's storage boundary: blocks, links and the version history the crawl discovers.
  * One version of one document is written as a unit, so a page re-indexed after an edit cannot leave
  * half of its old blocks behind next to half of its new ones.
+ *
+ * Block text is stored at rest, so versions are pruned at write time: only the last
+ * RETAINED_VERSIONS versions keep blocks and links (current plus the two before it, which is
+ * what change comparison needs). Version-history rows are exempt — they are small and are
+ * the authorship record.
  */
+export const RETAINED_VERSIONS = 3;
 export class CorpusRepository {
   /** @returns {Promise<{blocks: number, links: number}>} */
   async replaceDocumentVersion(_input) {

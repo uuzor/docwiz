@@ -43,7 +43,7 @@ export async function handler(event) {
     console.error(
       JSON.stringify({
         component: 'page-events',
-        eventType: event?.body?.eventType ?? null,
+        eventType: (event?.body ?? event)?.eventType ?? null,
         error: error.message,
         durationMs: Date.now() - startedAt,
       }),

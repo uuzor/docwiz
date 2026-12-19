@@ -245,4 +245,19 @@ export const MIGRATIONS = Object.freeze([
   ['v012_create_llm_usage', CREATE_LLM_USAGE],
   ['v013_create_document_blocks', CREATE_DOCUMENT_BLOCKS],
   ['v014_create_document_links', CREATE_DOCUMENT_LINKS],
+  // The model's "why" and "what next", added once the product needed to answer more than
+  // "what is important". Nullable: every finding written by v1-v3 has neither.
+  [
+    'v015_add_annotation_reason',
+    'ALTER TABLE annotations ADD COLUMN reason VARCHAR(140) NULL, ADD COLUMN next_step VARCHAR(140) NULL',
+  ],
+  // Drift: what happened to a finding between two analysed versions of its page. Nullable, because
+  // the first analysis has nothing to compare against and a re-run at the same version is not drift.
+  [
+    'v016_add_annotation_drift',
+    'ALTER TABLE annotations ADD COLUMN change_kind VARCHAR(16) NULL, ADD COLUMN changed_at_version INT NULL',
+  ],
+  // Page labels as Confluence reports them, stored as a JSON array of names. Sensitivity is derived
+  // from them on read (core/sensitivity.js), so the evidence and the chip cannot disagree.
+  ['v017_add_document_labels', 'ALTER TABLE documents ADD COLUMN labels TEXT NULL'],
 ]);

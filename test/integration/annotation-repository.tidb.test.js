@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 
-import { annotationId } from '../../src/core/ids.js';
+import { annotationId, annotationLinkId } from '../../src/core/ids.js';
 import { hashQuote } from '../../src/core/quote.js';
 import { MIGRATIONS } from '../../src/infrastructure/storage/sql/ddl.js';
 import { SqlAnnotationRepository } from '../../src/infrastructure/storage/sql/repositories/annotation-repository.js';
@@ -18,7 +18,7 @@ import { connect } from '../support/forge-sql-client.js';
 const SQL_URL = process.env.DOCWIZ_SQL_URL;
 const skip = SQL_URL ? false : 'set DOCWIZ_SQL_URL to run against a live TiDB/MySQL server';
 
-const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)[1]);
+const tableNames = MIGRATIONS.map(([, ddl]) => ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
 
 /** Sentences taken verbatim from the ADR README, each a plausible thing to annotate. */
 const QUOTES = [
@@ -221,13 +221,130 @@ test('a new version supersedes the old annotation without deleting its history',
   const events = await state.annotations.listEvents(previous.id);
   assert.deepEqual(events.map((event) => event.eventType), ['superseded']);
   assert.equal(events[0].actorKind, 'system');
-  assert.deepEqual(events[0].payload, { supersededBy: next.id, reason: 'document version 2' });
+  assert.deepEqual(events[0].payload, {
+    supersededBy: next.id,
+    reason: 'document version 2',
+    changeKind: null,
+    changedAtVersion: null,
+  });
 });
 
 test('a superseded annotation no longer appears in the open queue', { skip }, async () => {
   const open = await state.annotations.listByDocument('ext-adr-readme', { status: 'needs_verification' });
   assert.equal(open.length, 2, 'only the current version stays in the queue');
   assert.equal(open.some((annotation) => annotation.status === 'superseded'), false);
+});
+
+test('searchBySpace returns only the analyzed version of active documents, with filters', { skip }, async () => {
+  const at = new Date('2026-12-18T08:00:00.000Z');
+  const baseDoc = {
+    sourceKind: 'page',
+    containerId: null,
+    spaceKey: 'searchspace',
+    spaceId: '9',
+    title: 'Search doc',
+    fileName: null,
+    mimeType: null,
+    byteSize: null,
+    tokenEstimate: null,
+    currentVersion: 2,
+    analyzedVersion: 1,
+    contentHash: null,
+    snapshotRef: null,
+    indexState: 'indexed',
+    indexedAt: at,
+    lastAnalyzedAt: at,
+    updatedAt: at,
+  };
+  await state.documents.upsert({ ...baseDoc, documentId: 'search-doc' });
+  await state.documents.upsert({ ...baseDoc, documentId: 'search-trashed', title: 'Trashed doc', indexState: 'trashed' });
+  await state.documents.upsert({ ...baseDoc, documentId: 'search-other', spaceKey: 'otherspace', title: 'Other doc' });
+
+  const make = (id, documentId, versionNumber, category, priority, status = 'inferred') => ({
+    id,
+    documentId,
+    versionNumber,
+    category,
+    priority,
+    status,
+    confidence: 0.9,
+    anchorType: 'page-xhtml',
+    blockId: null,
+    spanStart: 0,
+    spanEnd: 5,
+    quoteHash: hashQuote(id),
+    quoteExcerpt: `quote for ${id}`,
+    authorAccountId: null,
+    authorSource: 'version_history',
+    createdAt: at,
+    supersededBy: null,
+  });
+
+  for (const annotation of [
+    make('s1', 'search-doc', 1, 'risk', 'critical'),
+    make('s2', 'search-doc', 1, 'decision', 'high'),
+    make('s3', 'search-doc', 1, 'risk', 'critical', 'superseded'),
+    make('s4', 'search-doc', 2, 'risk', 'critical'),
+    make('s5', 'search-trashed', 1, 'risk', 'critical'),
+    make('s6', 'search-other', 1, 'risk', 'critical'),
+  ]) {
+    await state.annotations.upsertAnalysis(annotation);
+  }
+
+  const all = await state.annotations.searchBySpace('searchspace');
+  assert.deepEqual(all.map((entry) => entry.id), ['s1', 's2']);
+  assert.equal(all[0].documentTitle, 'Search doc');
+  assert.equal(all[0].spaceKey, 'searchspace');
+
+  assert.deepEqual((await state.annotations.searchBySpace('searchspace', { category: 'risk' })).map((entry) => entry.id), ['s1']);
+  assert.deepEqual((await state.annotations.searchBySpace('searchspace', { priority: 'high' })).map((entry) => entry.id), ['s2']);
+  assert.deepEqual((await state.annotations.searchBySpace('searchspace', { limit: 1 })).map((entry) => entry.id), ['s1']);
+  assert.deepEqual((await state.annotations.searchBySpace('searchspace', { limit: 1, offset: 1 })).map((entry) => entry.id), ['s2']);
+  assert.deepEqual(await state.annotations.searchBySpace('nosuchspace'), []);
+
+  const filteredCounts = await state.annotations.countBySpace('searchspace', { documentIds: ['search-doc'] });
+  assert.equal(filteredCounts.total, 2);
+  const noDocs = await state.annotations.countBySpace('searchspace', { documentIds: [] });
+  assert.equal(noDocs.total, 0, 'an empty readable set never falls back to unfiltered totals');
+});
+
+test('a Jira handoff link is stored once with one linked audit event', { skip }, async () => {
+  const target = state.v1[0];
+  const linkId = annotationLinkId({
+    annotationId: target.id,
+    relation: 'tracked_by',
+    targetType: 'jira_issue',
+    targetId: 'ENG-42',
+  });
+  const at = new Date('2026-12-17T10:30:00.000Z');
+  const link = {
+    id: linkId,
+    annotationId: target.id,
+    relation: 'tracked_by',
+    targetType: 'jira_issue',
+    targetId: 'ENG-42',
+    actorAccountId: '712020:25dd1a4c-d60c-4b19-bd2d-66a60d32a3f2',
+    at,
+    payload: { issueKey: 'ENG-42', url: 'https://example.atlassian.net/browse/ENG-42' },
+  };
+
+  assert.equal(await state.annotations.recordLink(link), 'inserted');
+  assert.equal(await state.annotations.recordLink(link), 'existing', 'a replay converges on the same link');
+
+  const links = await state.annotations.listLinks(target.id);
+  assert.equal(links.filter((entry) => entry.targetId === 'ENG-42').length, 1);
+  assert.equal(links[0].relation, 'tracked_by');
+  assert.equal(links[0].createdAt.toISOString(), at.toISOString());
+
+  const batch = await state.annotations.listLinksForAnnotations([target.id]);
+  assert.ok(batch.some((entry) => entry.targetId === 'ENG-42'));
+
+  const linkedEvents = (await state.annotations.listEvents(target.id)).filter((event) => event.eventType === 'linked');
+  assert.equal(linkedEvents.length, 1);
+  assert.equal(linkedEvents[0].payload.issueKey, 'ENG-42');
+  assert.equal(linkedEvents[0].actorAccountId, link.actorAccountId);
+  assert.equal(linkedEvents[0].actorKind, 'user');
+  assert.equal(linkedEvents[0].createdAt.toISOString(), at.toISOString());
 });
 
 test('the database enforces the same primary key the analyzer derives', { skip }, async () => {

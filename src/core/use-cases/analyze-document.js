@@ -1,12 +1,18 @@
 import { createHash } from 'node:crypto';
 
+import { MAX_LIST_LIMIT } from '../../ports/annotation-repository.js';
+
 import { buildAnnotations } from '../analyze.js';
 import { calibrate } from '../calibrate.js';
+import { classifyDrift, driftKey } from '../drift.js';
+import { annotationId } from '../ids.js';
 import { readAnalysisSettings } from '../analysis-settings.js';
 import { parseCandidates } from '../extract.js';
 import { assertInstant } from '../instant.js';
 import { DEFAULT_PROMPT_VERSION, buildAnalysisPrompt } from '../prompt.js';
-import { segmentText } from '../spans.js';
+import { hashQuote } from '../quote.js';
+import { locateQuote, segmentText } from '../spans.js';
+import { MAX_QUOTE_EXCERPT } from '../taxonomy.js';
 import { writeIndexedVersion } from './index-document.js';
 
 /**
@@ -14,6 +20,13 @@ import { writeIndexedVersion } from './index-document.js';
  * superseded or retired by re-analysis: the text changed, but the decision is history.
  */
 export const MACHINE_STATUSES = Object.freeze(['inferred', 'needs_verification']);
+
+/**
+ * A verified finding is carried into the new page version as `needs_reverification` so the
+ * original decision does not vanish from the product after an edit. `needs_reverification` is
+ * carried again on later edits until a person rules on the new version.
+ */
+export const CARRY_DECISION_STATUSES = Object.freeze(['verified', 'needs_reverification']);
 
 /**
  * The one path from a stored document to stored annotations. Every dependency is a port, so this
@@ -25,7 +38,7 @@ export const MACHINE_STATUSES = Object.freeze(['inferred', 'needs_verification']
  *
  * @returns {Promise<{
  *   documentId: string, version: number, kept: number, inserted: number, updated: number,
- *   superseded: number, retired: number, dropped: Array<{reason: string}>,
+ *   superseded: number, retired: number, reverified: number, dropped: Array<{reason: string}>,
  *   suppressed: { lowConfidence: number, overlapping: number, overCap: number, keys: string[] },
  *   usage: { tokensIn: number, tokensOut: number }, model: string|null,
  * }>}
@@ -136,19 +149,62 @@ export async function analyzeDocument({
   });
   await documentRepository.markAnalyzed(documentId, { version: analyzedVersion, at: now });
 
+  // Drift is decided before anything is written, because the classification has to reach both the
+  // new rows (added/carried) and the old ones (removed/unflagged) in the same run: a crash between
+  // the two halves would leave a changelog that says something happened without saying to what.
+  // Verified findings are kept out of machine drift and carried separately below.
+  const allPrior = (await annotationRepository.listByDocument(documentId, { limit: MAX_LIST_LIMIT })).filter(
+    (annotation) => annotation.versionNumber < versionNumber,
+  );
+  const prior = allPrior.filter((annotation) => MACHINE_STATUSES.includes(annotation.status));
+  const decidedPrior = allPrior.filter((annotation) => CARRY_DECISION_STATUSES.includes(annotation.status));
+  const drift = classifyDrift({
+    previous: prior,
+    next: publishable,
+    text,
+    versionNumber,
+    suppressedKeys: suppressed.keys,
+  });
+
+  // A verified finding on an older version must not disappear from the active product after an
+  // edit. Carry it into the new version as `needs_reverification` (or reuse the matching new model
+  // finding), then supersede the old row; its verdict events remain in the append-only history.
+  const carriedDecisions = carryDecisionsForward({
+    decisions: decidedPrior,
+    next: drift.next,
+    text,
+    documentId,
+    versionNumber,
+    now,
+  });
+
   let inserted = 0;
   let updated = 0;
-  for (const annotation of publishable) {
+  for (const annotation of drift.next) {
     const outcome = await annotationRepository.upsertAnalysis(annotation);
     if (outcome === 'inserted') inserted += 1;
     else updated += 1;
   }
 
+  let reverified = 0;
+  for (const { previous, replacement } of carriedDecisions) {
+    if (
+      await annotationRepository.supersede(previous.id, replacement.id, {
+        at: now,
+        reason: 'reverify_after_edit',
+        changeKind: replacement.changeKind ?? null,
+        changedAtVersion: versionNumber,
+      })
+    ) {
+      reverified += 1;
+    }
+  }
+
   const { superseded, retired } = await retirePrevious({
     documentId,
     versionNumber,
-    annotations: publishable,
-    suppressedKeys: suppressed.keys,
+    annotations: drift.next,
+    vanished: drift.previous,
     annotationRepository,
     at: now,
   });
@@ -161,45 +217,114 @@ export async function analyzeDocument({
     updated,
     superseded,
     retired,
+    reverified,
     dropped: [...parsed.dropped, ...dropped],
     suppressed,
+    drift: drift.counts,
     usage: response.usage ?? { tokensIn: 0, tokensOut: 0 },
     model: response.model ?? null,
   };
 }
 
 /**
+ * Plans the carried-forward rows for verified findings. Mutates the matching new finding's status
+ * when the model re-flagged the same quote, and appends a new annotation when it did not. The
+ * caller upserts all new rows before superseding the old decisions.
+ */
+function carryDecisionsForward({ decisions, next, text, documentId, versionNumber, now }) {
+  const byKey = new Map(next.map((annotation) => [driftKey(annotation), annotation]));
+  const carried = [];
+
+  for (const previous of decisions) {
+    const matching = byKey.get(driftKey(previous));
+    if (matching) {
+      matching.status = 'needs_reverification';
+      matching.changeKind = matching.changeKind ?? 'carried';
+      matching.changedAtVersion = versionNumber;
+      carried.push({ previous, replacement: matching });
+      continue;
+    }
+
+    const span = locateQuote(text, previous.quoteExcerpt);
+    const excerpt = span
+      ? text.slice(span.start, span.end).slice(0, MAX_QUOTE_EXCERPT)
+      : previous.quoteExcerpt.slice(0, MAX_QUOTE_EXCERPT);
+    const quoteHash = span ? hashQuote(excerpt) : previous.quoteHash;
+    const replacement = {
+      ...previous,
+      id: annotationId({
+        documentId,
+        versionNumber,
+        category: previous.category,
+        quoteHash,
+        spanStart: span?.start ?? null,
+      }),
+      versionNumber,
+      status: 'needs_reverification',
+      spanStart: span?.start ?? null,
+      spanEnd: span?.end ?? null,
+      quoteHash,
+      quoteExcerpt: excerpt,
+      createdAt: now,
+      supersededBy: null,
+      changeKind: span ? 'carried' : 'removed',
+      changedAtVersion: versionNumber,
+    };
+    next.push(replacement);
+    byKey.set(driftKey(replacement), replacement);
+    carried.push({ previous, replacement });
+  }
+
+  return carried;
+}
+
+/**
  * Re-analysis does not delete anything. A previous annotation that is still present in the new
  * version is superseded by its replacement; one that vanished is retired with no successor. Both
  * are skipped when a human has already ruled on it, because that verdict outranks the model.
+ *
+ * `vanished` comes from `classifyDrift`, which already checked whether the quoted words are still
+ * on the page. That check is why the retirement reason is not a guess: `unflagged` means the text
+ * survived and the model changed its mind, `removed` means the words it quoted are gone.
  */
-async function retirePrevious({ documentId, versionNumber, annotations, suppressedKeys = [], annotationRepository, at }) {
-  const replacements = new Map(
-    annotations.map((annotation) => [`${annotation.category}:${annotation.quoteHash}`, annotation.id]),
-  );
-  // A finding the policy chose not to publish is still in the text. Retiring it as "no longer
-  // present" would be a false statement in the audit trail.
-  const suppressed = new Set(suppressedKeys);
-
-  const previous = await annotationRepository.listByDocument(documentId);
+async function retirePrevious({ documentId, versionNumber, annotations, vanished, annotationRepository, at }) {
+  const replacements = new Map(annotations.map((annotation) => [driftKey(annotation), annotation.id]));
+  const classifications = new Map(vanished.map((annotation) => [annotation.id, annotation]));
   let superseded = 0;
   let retired = 0;
 
-  for (const annotation of previous) {
-    if (annotation.versionNumber >= versionNumber) continue;
-    if (!MACHINE_STATUSES.includes(annotation.status)) continue;
-
-    const replacementId = replacements.get(`${annotation.category}:${annotation.quoteHash}`);
+  for (const annotation of vanished) {
+    const replacementId = replacements.get(driftKey(annotation));
+    const changeKind = classifications.get(annotation.id)?.changeKind ?? null;
 
     if (replacementId) {
-      if (await annotationRepository.supersede(annotation.id, replacementId, { at, reason: 'reanalyzed' })) {
+      if (
+        await annotationRepository.supersede(annotation.id, replacementId, {
+          at,
+          reason: 'reanalyzed',
+          changeKind,
+          changedAtVersion: versionNumber,
+        })
+      ) {
         superseded += 1;
       }
     } else {
-      const reason = suppressed.has(`${annotation.category}:${annotation.quoteHash}`)
-        ? 'suppressed_by_calibration'
-        : 'no_longer_present';
-      if (await annotationRepository.retire(annotation.id, { at, reason })) retired += 1;
+      const reason =
+        changeKind === 'removed'
+          ? 'no_longer_present'
+          : changeKind === 'unflagged'
+            ? 'unflagged_but_present'
+            : 'suppressed_by_calibration';
+      if (
+        await annotationRepository.retire(annotation.id, {
+          at,
+          reason,
+          changeKind,
+          changedAtVersion: versionNumber,
+        })
+      ) {
+        retired += 1;
+      }
     }
   }
 
