@@ -67,7 +67,7 @@ reviewed which finding, when, and against which page version.
 
 ## What works today
 
-Deployed to `development` as 8.7.0, lint-clean (0 errors, 0 warnings), 586 unit tests
+Deployed to `development` as 8.8.0, lint-clean (0 errors, 0 warnings), 588 unit tests
 passing, 42 integration tests against a real MySQL/TiDB server. Measured on the 14 sample pages a
 reviewer can open: **88.5% precision / 86.3% recall** under strict category-and-quote matching,
 **97.4% / 95.0%** when the category boundary is set aside, with zero attribution-policy violations

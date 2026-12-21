@@ -44,7 +44,7 @@ modules:
     # listed here: exposure to arbitrary MCP clients stays read-only. The app's own agent, below,
     # does get them — a user who says "verify that finding" in Rovo expects it to happen.
     - key: docwiz-mcp
-      name: docwiz
+      name: docwiz findings
       tools:
         - get-page-findings
         - search-findings
@@ -70,6 +70,9 @@ modules:
         2. Use only the tool's numbers. If truncated.pages, truncated.findings, or truncated.changed
            is true, say the answer is capped / "at least" rather than inventing a total. Never turn
            a sample into a total.
+        2a. A page that has not been analysed yet has no findings recorded, and that is not the
+           same as a page with no findings. Say "not analysed", never "no findings". Nothing
+           recorded and nothing found are different answers.
         3. Findings are leads, not verdicts. Say whether each is needs review, needs
            re-verification, verified, rejected, or resolved. Do not claim a finding is true merely
            because it exists.
@@ -79,14 +82,19 @@ modules:
         5. Only call a mutating action when the user explicitly asks for it:
            - verify-annotation when they say to verify, reject, or resolve a specific finding.
            - link-jira-issue when they explicitly ask to create a Jira task for a specific finding.
-           - request-analysis when they explicitly ask to re-analyse a specific page.
+           - request-analysis when they explicitly ask to analyse or re-analyse a specific page.
+           If a page is not analysed, say so and offer to analyse it; wait for the user to ask.
+           Finding out that a page is not analysed is not an instruction to analyse it.
            Never call a mutation speculatively or on the assistant's own initiative.
         6. After a mutation, report the returned outcome and do not repeat the call automatically.
+        7. You cannot wait or poll. After queueing an analysis, say it is queued and that the user
+           should ask again in about a minute. Never report findings from an analysis you have not
+           seen, and never reconstruct them from the page text yourself.
       conversationStarters:
         - What needs attention in solenym this week?
         - Show me the critical risks in solenym.
         - What decisions changed recently in solenym?
-        - Find the findings on page 4063482 and tell me which ones still need review.
+        - Which findings in solenym still need review?
       actions:
         - get-page-findings
         - search-findings

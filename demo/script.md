@@ -81,10 +81,12 @@ date. Then edit the page: change "15 February" to "22 February", save.
 
 ### 3:15–3:45 — Rovo and MCP
 
-**The agent ships in the manifest as `docwiz-agent` (8.7.0), so there is nothing to build. It has
-not been run yet: open Rovo, run the first prompt below, and only keep this beat if the answer is
-right. Otherwise skip to 3:45 and let the dashboard's This week panel stand for it — do not imply
-an agent you have not run.**
+**The agent ships in the manifest as `docwiz-agent`, so there is nothing to build — but it is not
+in your agent list until you enable it.** Confluence → **Chat** → **Agent selector** → **Browse
+agents** → search `docwiz` → **Enable**. The tool loop is proven (a prompt reached
+`get-page-findings`, and `request-analysis` raised Rovo's own confirm dialog); the read path is
+not, because the first test page was the space homepage. Run prompt 1 below and keep this beat
+only if the counts match the dashboard. Otherwise skip to 3:45.
 
 **Screen:** Rovo, prompt: *"What needs attention in solenym this week?"*
 
@@ -155,7 +157,7 @@ Run in this order. The first four are hard gates: do not record until they pass.
 | 4 | **Measure two latencies** with a stopwatch: (a) edit → save → stale banner, (b) Analyze → findings appear | Decides whether the 1:45 beat is live or cut |
 | 5 | **Set the daily token budget to unset or high** | A gate refusal mid-take is silent in the UI and looks like a bug |
 | 6 | **Test the Jira click once**, on a real finding, with a project key configured | It has never been exercised on this site. If it fails, cut the 3:45 beat and say nothing about it |
-| 7 | **Run the agent once** in Rovo (it is deployed as `docwiz-agent`): "What needs attention in solenym this week?" | Proves the tool-calling loop before it is on camera. If the answer is wrong or the agent is missing, cut the 3:15 beat |
+| 7 | **Enable and run the agent** (Chat → Agent selector → Browse agents → `docwiz` → Enable), then ask "What needs attention in solenym this week?" | Proves the tool loop and the read path before they are on camera. Use page **4915227** for any page-scoped prompt; 4063482 is the homepage and is not analysed. If the counts do not match the dashboard, cut the 3:15 beat |
 | 8 | **Reset state**: un-verify the test verdict, restore any edited sentence, re-analyse | Otherwise "nobody has verified this" is false on camera |
 | 9 | **Browser hygiene**: one window, no personal tabs, notifications off, 100–110% zoom, 1080p, cursor visible | A stray tab with another customer's site is a data-protection problem in a public video |
 | 10 | **Silent full run** with a timer before recording audio | The 5:00 budget fails on actions, not on words |

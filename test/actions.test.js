@@ -270,3 +270,15 @@ test('the Rovo agent exists, lists all six actions, and keeps the mutation gate 
   assert.ok(name, 'agent name is missing');
   assert.ok(name[1].length <= 30, `agent name is ${name[1].length} characters, limit is 30`);
 });
+
+test('the documented agent prompt is the manifest prompt, not a paraphrase', async () => {
+  const docs = await readFile(join(ROOT, 'DOCUMENTATION.md'), 'utf8');
+  const raw = manifest.slice(manifest.indexOf('prompt: |') + 'prompt: |\n'.length)
+    .split('      conversationStarters:')[0];
+  const fromManifest = raw.split('\n').map((line) => line.slice(8)).join('\n').trim();
+
+  const section = docs.slice(docs.indexOf('## 7.2 Agent instruction'));
+  const block = section.slice(section.indexOf('```text') + 7).split('```')[0].trim();
+
+  assert.equal(block, fromManifest);
+});

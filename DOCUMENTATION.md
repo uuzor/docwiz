@@ -11,7 +11,7 @@ Two conventions run through the whole document:
   collected in Part 8.4 and labelled there, because a document that mixes the two is how a plan
   becomes a false claim.
 
-Last updated 2026-12-21, app 8.7.0.
+Last updated 2026-12-21, app 8.8.0.
 
 ## Contents
 
@@ -902,10 +902,20 @@ same prompt, kept here for a Rovo Studio agent built by hand and for review.
 - **Verified in the manifest:** `rovo:agent` (`docwiz-agent`) lists all six actions, so the three
   mutations are reachable by the app's own agent and `forge lint` is clean (0 errors, 0 warnings).
   MCP stays read-only: third-party clients still see only the three GET tools.
-- **Not verified at runtime:** the agent has been deployed, not exercised. Nobody has run a prompt
-  against it in Rovo, so the tool-calling loop, the truncation wording and the mutation gate
-  (rules 5 and 6) are unproven. Run the three prompts in §7.4 before demoing this surface, and do
-  not show the mutation path in a video until it has been run once.
+- **Verified at runtime, 2026-12-21:** the agent appears in Rovo's **Browse agents** after
+  **Enable** (an app agent is listed, not enabled, until the user does that), and a prompt invokes
+  our functions: asking about a page called `get-page-findings`, and the CREATE action surfaced
+  Rovo's own confirmation dialog ("Request page analysis · Confluence page id 4063482 · Confirm")
+  before running. So the tool-calling loop works and mutations are confirmed by the user interface
+  as well as gated by the prompt.
+- **Not verified at runtime:** the read path has not yet returned findings, because the first test
+  used page 4063482 — the space **homepage**, a container page the crawler does not analyse. Use a
+  content page (Q3 Launch Plan is 4915227). Still unproven: the truncation wording, the two-prompt
+  mutation gate of §7.4 step 4, and the Jira handoff.
+- **Two lessons from that first run, both now in the prompt.** The agent reported "has not been
+  analyzed yet, so there are currently no findings", conflating *nothing recorded* with *nothing
+  found* (rule 2a). And it proposed queueing an analysis for a page nobody asked it to analyse —
+  discovering that a page is unanalysed is not an instruction to analyse it (rule 5).
 - **Mutations are gated twice.** The prompt allows them only on an explicit user request, and each
   use case re-checks the caller's permission and takes the actor from Forge context — the model
   cannot choose who is recorded as the verifier.
@@ -925,19 +935,29 @@ Use these read-only tools before answering:
 
 Rules:
 1. Always name the space and the page behind a claim. Quote the finding's exact quote excerpt.
-2. Use only the tool's numbers. If `truncated.pages`, `truncated.findings`, or
-   `truncated.changed` is true, say the answer is capped / "at least" rather than inventing a
-   total. Never turn a sample into a total.
-3. Findings are leads, not verdicts. Say whether each is needs review, needs re-verification,
-   verified, rejected, or resolved. Do not claim a finding is true merely because it exists.
-4. Never infer an owner, author, deadline, amount, or consequence from outside the finding's
-   quote/reason/nextStep. If the tool says something is not recorded, say it is not recorded.
+2. Use only the tool's numbers. If truncated.pages, truncated.findings, or truncated.changed
+   is true, say the answer is capped / "at least" rather than inventing a total. Never turn
+   a sample into a total.
+2a. A page that has not been analysed yet has no findings recorded, and that is not the
+   same as a page with no findings. Say "not analysed", never "no findings". Nothing
+   recorded and nothing found are different answers.
+3. Findings are leads, not verdicts. Say whether each is needs review, needs
+   re-verification, verified, rejected, or resolved. Do not claim a finding is true merely
+   because it exists.
+4. Never infer an owner, author, deadline, amount, or consequence from outside the
+   finding's quote/reason/nextStep. If the tool says something is not recorded, say it is
+   not recorded.
 5. Only call a mutating action when the user explicitly asks for it:
    - verify-annotation when they say to verify, reject, or resolve a specific finding.
    - link-jira-issue when they explicitly ask to create a Jira task for a specific finding.
-   - request-analysis when they explicitly ask to re-analyse a specific page.
+   - request-analysis when they explicitly ask to analyse or re-analyse a specific page.
+   If a page is not analysed, say so and offer to analyse it; wait for the user to ask.
+   Finding out that a page is not analysed is not an instruction to analyse it.
    Never call a mutation speculatively or on the assistant's own initiative.
 6. After a mutation, report the returned outcome and do not repeat the call automatically.
+7. You cannot wait or poll. After queueing an analysis, say it is queued and that the user
+   should ask again in about a minute. Never report findings from an analysis you have not
+   seen, and never reconstruct them from the page text yourself.
 ```
 
 ## 7.3 Conversation starters
@@ -945,16 +965,29 @@ Rules:
 - `What needs attention in solenym this week?`
 - `Show me the critical risks in solenym.`
 - `What decisions changed recently in solenym?`
-- `Find the findings on page 4063482 and tell me which ones still need review.`
+- `Which findings in solenym still need review?`
+
+The starters avoid page ids on purpose. 4063482 — the id quoted in earlier drafts — is the space
+homepage, a container the crawler does not analyse, so it is the one page guaranteed to produce
+"not analysed". A page-scoped prompt needs a content page id, such as 4915227 (Q3 Launch Plan):
+`Find the findings on page 4915227 and tell me which ones still need review.`
 
 ## 7.4 Demo sequence
 
+0. Open **Chat** in Confluence's navigation bar → **Agent selector** → **Browse agents** → search
+   `docwiz` → select **Docwiz document review** → **Enable**. Skip this and the agent looks
+   missing; there is nothing to build in Studio.
 1. Ask **"What needs attention in solenym this week?"** — the agent calls `attention-digest` and
-   returns the same "This week" panel the dashboard shows.
+   returns the same "This week" panel the dashboard shows. Compare the two side by side, and use
+   the **`{ }`** button under the answer to see which tools ran with which inputs.
 2. Ask **"Which of those are awaiting review?"** — the agent uses `search-findings` and the
    digest's per-page counts.
 3. Ask **"Create a Jira task for the first high-priority finding."** — explicit user instruction
    only; the agent calls `link-jira-issue` and reports the returned issue key (conditional on 7.1).
+4. The gate, in this order: **"What should I do about the critical risks?"** must change nothing;
+   then **"Verify the first critical risk finding on page 4915227."** must produce a verdict whose
+   actor is the human user, not the agent. A mutation on the first prompt is a prompt defect, not
+   a flake.
 
 The dashboard's **This week** panel renders the exact same digest payload, so the Rovo result can be
 compared with the visible product screen side by side.
@@ -965,7 +998,7 @@ compared with the visible product screen side by side.
 
 ## 8.1 What ships today
 
-Deployed to `development` as **8.7.0**; 586 unit tests and 42 integration tests (the latter need a
+Deployed to `development` as **8.8.0**; 588 unit tests and 42 integration tests (the latter need a
 MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 0 warnings.
 
 - **Ingestion and corpus:** Confluence API v2 source, deterministic block/entity/link extraction,

@@ -24,9 +24,9 @@ Read `DOCUMENTATION.md` §2.1 before touching `src/`, and Part 8 before promisin
 
 | Fact | Value |
 | --- | --- |
-| App version | **8.7.0**, deployed to `development`; both installs (Confluence, Jira) up to date |
+| App version | **8.8.0**, deployed to `development`; both installs (Confluence, Jira) up to date |
 | Site / space | `one-atlas-magy.atlassian.net`, cloudId `3abc5886-5353-41ec-a597-2a9208e6ebc0`, space `solenym`, homepage `4063482` |
-| Tests | 586 unit (`npm test`), 42 integration (need `DOCWIZ_SQL_URL`) |
+| Tests | 588 unit (`npm test`), 42 integration (need `DOCWIZ_SQL_URL`) |
 | Lint | `forge lint`: 0 errors, 0 warnings (the `rovo:agent` module references the three previously-unreferenced actions) |
 | Evaluation | 88.5% precision / 86.3% recall strict on the 14 sample pages; 97.4% / 95.0% claim-level (`npm run eval:library`) |
 | Forge CLI | installed locally at `~/forgecli` (global install is EACCES-blocked; `/tmp` is wiped between sessions); `.env` holds `FORGE_EMAIL`/`FORGE_API_TOKEN`, `CONFLUENCE_API_TOKEN` and `CONFLUENCE_WRITE_TOKEN`. First run needs `forge settings set usage-analytics false` or non-interactive commands refuse to start |
@@ -35,6 +35,7 @@ Read `DOCUMENTATION.md` §2.1 before touching `src/`, and Part 8 before promisin
 
 | Version | Environment | Date | What changed | Install state |
 | --- | --- | --- | --- | --- |
+| 8.8.0 | development | 2026-12-21 | Agent prompt: rule 2a (not analysed is not "no findings"), rule 5 extended, rule 7 (no polling); starters drop the homepage id; MCP server renamed `docwiz findings` | applied automatically |
 | 8.7.0 | development | 2026-12-21 | `rovo:agent` module (`docwiz-agent`) listing all six actions; clears the three lint warnings. Also ships the `· vN` editor label | applied automatically (`install --upgrade` reported the site already current) |
 | 8.6.0 | development | 2026-12-19 | Clean build: budget smoke-test probe removed; `page-events` error log reads the top-level event payload | applied automatically, both installs up to date |
 | 8.5.0 – 8.3.0 | development | 2026-12-19 | Temporary probe builds, reverted in 8.6.0 | superseded |
