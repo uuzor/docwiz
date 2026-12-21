@@ -45,7 +45,7 @@ reviewed which finding, when, and against which page version.
 | **Admin settings** | `confluence:globalSettings` | Spaces and exclusions, confidence floor, per-page cap, daily token budget, Jira project/issue type, **Index** and **Analyze**, today's token usage |
 | **Byline badge** | `confluence:contentBylineItem` | `docwiz · 3 findings · Critical`, with the page's findings in a popup |
 | **Context menu** | `confluence:contextMenu` | Select text → **Check with docwiz** |
-| **Rovo / MCP** | `action`, `rovo:mcp` | Three read-only tools (`get-page-findings`, `search-findings`, `attention-digest`); three explicit actions declared but not yet reachable from an agent |
+| **Rovo / MCP** | `action`, `rovo:mcp`, `rovo:agent` | Three read-only MCP tools (`get-page-findings`, `search-findings`, `attention-digest`), plus the app's own Rovo agent (`docwiz-agent`), which can also call the three mutating actions on an explicit request |
 
 ## Trust, permissions and safety
 
@@ -67,7 +67,7 @@ reviewed which finding, when, and against which page version.
 
 ## What works today
 
-Deployed to `development` as 8.6.0, lint-clean (0 errors, 3 explained warnings), 584 unit tests
+Deployed to `development` as 8.7.0, lint-clean (0 errors, 0 warnings), 586 unit tests
 passing, 42 integration tests against a real MySQL/TiDB server. Measured on the 14 sample pages a
 reviewer can open: **88.5% precision / 86.3% recall** under strict category-and-quote matching,
 **97.4% / 95.0%** when the category boundary is set aside, with zero attribution-policy violations

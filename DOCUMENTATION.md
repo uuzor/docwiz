@@ -11,7 +11,7 @@ Two conventions run through the whole document:
   collected in Part 8.4 and labelled there, because a document that mixes the two is how a plan
   becomes a false claim.
 
-Last updated 2026-12-19, app 8.6.0.
+Last updated 2026-12-21, app 8.7.0.
 
 ## Contents
 
@@ -447,8 +447,8 @@ Rules the surface obeys:
 - **Resolvers never fetch page bodies and never call a model.** They read stored state and enqueue.
 - **Actions never call the model directly**; `request-analysis` only enqueues.
 - **MCP is read-only.** The three mutating actions are declared but not listed in `rovo:mcp`, so
-  external clients cannot mutate. That is also why `forge lint` reports three
-  `valid-module-required` warnings: nothing references those modules yet (Part 7).
+  external clients cannot mutate. The app's own `rovo:agent` does list them, which is what clears
+  the three `valid-module-required` warnings (Part 7).
 - **Identity always comes from Forge context**, never from model-supplied input.
 - **Every read path re-checks permissions** (§2.10).
 
@@ -891,24 +891,29 @@ These are the facts that a unit test cannot teach, each one verified on the depl
 
 The app exposes three read-only tools over MCP (`get-page-findings`, `search-findings`,
 `attention-digest`) and three explicit actions (`verify-annotation`, `link-jira-issue`,
-`request-analysis`). This part is the ready-to-use Rovo Studio agent, so the agent surface is
-visible without building one from scratch.
+`request-analysis`). The agent itself ships in the manifest as a `rovo:agent` module, so it
+appears in Rovo without anyone building one in Rovo Studio by hand; the instruction below is the
+same prompt, kept here for a Rovo Studio agent built by hand and for review.
 
 ## 7.1 What is verified, and what is not
 
 - **Verified:** the three read-only tools are declared in the `rovo:mcp` module, pinned by
   `test/actions.test.js`, and return the same use-case payloads as the macro and the dashboard.
-- **Not exposed to agents:** the three mutating actions are declared as Forge `action` modules with
-  `actionVerb` CREATE/UPDATE/CREATE, but nothing references them — no `rovo:agent` module lists
-  them in `actions[]` and there is no `automation:actionProvider` module. `forge lint` reports that
-  as three `valid-module-required` warnings, so **a Rovo Studio agent cannot call them today**.
-  Rules 5 and 6 and demo step 3 below are therefore conditional: either demo the read-only loop and
-  click the mutation in the Confluence UI, or add a `rovo:agent` module listing those actions first
-  (a manifest change, so it needs a deploy **and** `install --upgrade`).
+- **Verified in the manifest:** `rovo:agent` (`docwiz-agent`) lists all six actions, so the three
+  mutations are reachable by the app's own agent and `forge lint` is clean (0 errors, 0 warnings).
+  MCP stays read-only: third-party clients still see only the three GET tools.
+- **Not verified at runtime:** the agent has been deployed, not exercised. Nobody has run a prompt
+  against it in Rovo, so the tool-calling loop, the truncation wording and the mutation gate
+  (rules 5 and 6) are unproven. Run the three prompts in §7.4 before demoing this surface, and do
+  not show the mutation path in a video until it has been run once.
+- **Mutations are gated twice.** The prompt allows them only on an explicit user request, and each
+  use case re-checks the caller's permission and takes the actor from Forge context — the model
+  cannot choose who is recorded as the verifier.
 
 ## 7.2 Agent instruction
 
-Paste this into the Rovo Studio agent's instructions:
+This is the `prompt` in the `rovo:agent` module (`manifest.yml`). The same text works pasted into
+a hand-built Rovo Studio agent:
 
 ```text
 You are Docwiz, a document-review assistant.
@@ -960,8 +965,8 @@ compared with the visible product screen side by side.
 
 ## 8.1 What ships today
 
-Deployed to `development` as **8.6.0**; 584 unit tests and 42 integration tests (the latter need a
-MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 3 explained warnings.
+Deployed to `development` as **8.7.0**; 586 unit tests and 42 integration tests (the latter need a
+MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 0 warnings.
 
 - **Ingestion and corpus:** Confluence API v2 source, deterministic block/entity/link extraction,
   resumable crawl with a saved cursor, daily reconciliation sweep, tombstoning of vanished pages,
