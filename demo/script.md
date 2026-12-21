@@ -121,6 +121,26 @@ leave Jira out of the video.**
 
 ---
 
+## Part A2 — the 90-second cut
+
+For a submission form that caps at three minutes, or a social clip. Same four non-negotiables:
+the hook, the verbatim quote, the re-verification beat, the read-only line.
+
+| Time | Screen | Line |
+|---|---|---|
+| 0:00 | Q3 Launch Plan, Risks | "This plan says the historical reconciliation workstream has no confirmed owner." |
+| 0:06 | Minutes, Open questions | "These minutes, for the same migration, say nobody has confirmed who signs off the rollback plan. Neither page knows the other exists." |
+| 0:14 | Macro on the plan | "docwiz reads the space and pulls out the commitments — decisions, deadlines, risks, money — each anchored to the exact sentence." |
+| 0:24 | The card | "That quote is in the page. If the model proposes a sentence the page doesn't contain, we drop it." |
+| 0:34 | Verify | "A person verifies it. The verdict is an append-only event, not a status we can overwrite." |
+| 0:44 | Edit the page, save, stale banner | "Now the page changes." |
+| 0:52 | Analyze → needs re-verification | "The finding comes back as needs re-verification — with the original verdict kept. Still true, changed, and nobody has looked are three different states." |
+| 1:08 | Table / dashboard | "Fourteen pages, 88% precision, 86% recall, zero invented attributions." |
+| 1:18 | Macro, static | "And no write permission to Confluence at all. It cannot edit your pages." |
+| 1:26 | Title card | "docwiz — what the document committed you to, and who has checked." |
+
+---
+
 ## Part B — pre-flight checklist
 
 Run in this order. The first four are hard gates: do not record until they pass.
