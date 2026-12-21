@@ -109,6 +109,7 @@ node --env-file-if-exists=.env scripts/seed-sample-pages.js
 | `AGENTS.md` | Operating notes for AI agents working in this repo: hard rules, verified platform gotchas, deployment record |
 | `manifest.yml` | Modules, scopes, functions and resources — commented, and the source of truth for the surface |
 | `evaluation/` | Saved evaluation reports (golden baseline, sample library, two runs) |
+| `demo/script.md` | Demo package: 5-minute script and shot list, pre-flight checklist, written pitch, and the claims not to make on camera |
 
 ## Project layout
 
