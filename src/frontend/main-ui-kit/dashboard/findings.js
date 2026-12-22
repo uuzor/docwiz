@@ -27,8 +27,12 @@ export function sortFindings(findings, sort) {
   if (sort === 'soonest') {
     // Overdue first, then the nearest deadline. A finding with no date in its quote sorts last
     // rather than pretending to be urgent.
-    const days = (finding) =>
-      typeof finding.exposure?.due?.daysLeft === 'number' ? finding.exposure.due.daysLeft : null;
+    // Notice first: the last day to cancel is the deadline that gets missed.
+    const days = (finding) => {
+      const due = finding.exposure?.due;
+      const left = due?.notice?.daysLeft ?? due?.daysLeft;
+      return typeof left === 'number' ? left : null;
+    };
     return [...findings].sort((left, right) => {
       const a = days(left);
       const b = days(right);

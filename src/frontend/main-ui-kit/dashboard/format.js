@@ -30,3 +30,34 @@ export const dueLabel = (due) => {
   const ago = Math.abs(due.daysLeft);
   return due.overdue ? `${due.text} · overdue ${ago} days` : `${due.text} · ${ago} days ago`;
 };
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2027-01-15" reads as "15 Jan 2027": a date a reader can compare to a calendar. */
+export const dateLabel = (iso) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''));
+  return match ? `${Number(match[3])} ${MONTH_SHORT[Number(match[2]) - 1]} ${match[1]}` : null;
+};
+
+const countdown = (daysLeft) => {
+  if (typeof daysLeft !== 'number') return null;
+  if (daysLeft === 0) return 'today';
+  return daysLeft > 0 ? `${daysLeft} days left` : `${Math.abs(daysLeft)} days ago`;
+};
+
+/**
+ * The line a reader acts on. When the quote states a notice period, the deadline that matters is
+ * the last day notice works — not the renewal date, which is already too late. Contracts are lost
+ * in that gap.
+ */
+export const urgencyLabel = (due) => {
+  if (!due) return null;
+  if (due.notice) {
+    return {
+      text: `notice by ${dateLabel(due.notice.iso)} · ${countdown(due.notice.daysLeft)}`,
+      overdue: Boolean(due.notice.overdue),
+    };
+  }
+  const text = dueLabel(due);
+  return text ? { text, overdue: Boolean(due.overdue) } : null;
+};

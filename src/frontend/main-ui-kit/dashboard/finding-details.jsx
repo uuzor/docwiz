@@ -38,7 +38,7 @@ import {
   reasonText,
   statusLabel,
 } from '../messages.js';
-import { day, dueLabel, moneyLabel, percent } from './format.js';
+import { dateLabel, day, moneyLabel, percent, urgencyLabel } from './format.js';
 
 /**
  * One finding, answering the questions a reviewer asks in order: what it is, why it matters, what
@@ -145,7 +145,7 @@ export const FindingDetails = ({ finding, href, siteUrl, jira, onClose, onVerdic
               {STATUS_LABELS[finding.status] ?? finding.status}
             </Lozenge>
             <Text size="small" color="color.text.subtle">
-              {percent(finding.confidence)} confidence
+              {percent(finding.confidence)} model estimate
             </Text>
           </Inline>
 
@@ -190,15 +190,22 @@ export const FindingDetails = ({ finding, href, siteUrl, jira, onClose, onVerdic
                 {moneyLabel(finding.exposure?.money) ? (
                   <Text weight="medium">{moneyLabel(finding.exposure.money)}</Text>
                 ) : null}
-                {dueLabel(finding.exposure?.due) ? (
+                {urgencyLabel(finding.exposure?.due) ? (
                   <Text
                     weight="medium"
-                    color={finding.exposure?.due?.overdue ? 'color.text.danger' : undefined}
+                    color={urgencyLabel(finding.exposure?.due).overdue ? 'color.text.danger' : undefined}
                   >
-                    {dueLabel(finding.exposure.due)}
+                    {urgencyLabel(finding.exposure?.due).text}
                   </Text>
                 ) : null}
               </Inline>
+              {finding.exposure?.due?.notice ? (
+                <Text size="small" color="color.text.subtle">
+                  {`The quote asks for ${finding.exposure.due.notice.days} days' notice before ${dateLabel(
+                    finding.exposure.due.iso,
+                  )}. Missing that date renews it.`}
+                </Text>
+              ) : null}
               <Text size="small" color="color.text.subtle">
                 Read from the quote itself, not from the model&apos;s reading of it.
               </Text>

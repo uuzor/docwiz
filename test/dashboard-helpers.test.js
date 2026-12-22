@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { day, pageUrl, percent, short } from '../src/frontend/main-ui-kit/dashboard/format.js';
+import { dateLabel, day, pageUrl, percent, short, urgencyLabel } from '../src/frontend/main-ui-kit/dashboard/format.js';
 import {
   CATEGORY_OPTIONS,
   PRIORITY_OPTIONS,
@@ -108,4 +108,25 @@ test('the caption survives a null payload and explains hidden rows', () => {
 
   const truncated = findingsCaption({ data: { spaceKey: 'S', findingsTruncated: true }, shown: 50, total: 120 });
   assert.match(truncated, /filter to narrow the list/);
+});
+
+test('the urgency line names the notice deadline when the quote has one', () => {
+  const due = {
+    text: '14 February 2027',
+    iso: '2027-02-14',
+    daysLeft: 59,
+    overdue: false,
+    notice: { days: 30, iso: '2027-01-15', daysLeft: 29, overdue: false },
+  };
+
+  assert.deepEqual(urgencyLabel(due), { text: 'notice by 15 Jan 2027 · 29 days left', overdue: false });
+  assert.equal(dateLabel('2027-01-15'), '15 Jan 2027');
+  assert.equal(dateLabel(null), null);
+});
+
+test('without a notice period the urgency line is the date itself', () => {
+  const due = { text: 'Q1 2024', iso: '2024-03-31', daysLeft: -991, overdue: true, notice: null };
+
+  assert.deepEqual(urgencyLabel(due), { text: 'Q1 2024 · overdue 991 days', overdue: true });
+  assert.equal(urgencyLabel(null), null);
 });

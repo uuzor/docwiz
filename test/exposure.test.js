@@ -74,3 +74,19 @@ test('text with nothing to read yields nothing rather than a guess', () => {
     deadline: false,
   });
 });
+
+test('a stated notice period is counted back from the renewal date', () => {
+  const exposure = readExposure(
+    'This agreement renews automatically for 12 months unless written notice is given 30 days before the renewal date. The current term ends 14 February 2027.',
+    { now: NOW, category: 'deadline' },
+  );
+
+  assert.equal(exposure.due.iso, '2027-02-14');
+  assert.deepEqual(exposure.due.notice, { days: 30, iso: '2027-01-15', daysLeft: 29, overdue: false });
+});
+
+test('a quote with no notice period has no notice deadline to miss', () => {
+  const exposure = readExposure('We have an agreement that expires in Q1 2024.', { now: NOW, category: 'deadline' });
+
+  assert.equal(exposure.due.notice, null);
+});
