@@ -103,6 +103,21 @@ test('typographic apostrophes and a drifted tail still anchor to the real senten
 test('model output is parsed from bare JSON, fenced JSON and wrapped objects', () => {
   const items = [{ quote: 'a', category: 'risk', priority: 'high', confidence: 0.5 }];
 
+  const withProse = parseCandidates(
+    JSON.stringify([
+      {
+        segmentId: 's1',
+        quote: 'we may be subject to penalties',
+        category: 'risk',
+        priority: 'high',
+        confidence: 0.8,
+        reason: 'A regulator could impose penalties on this entity.',
+        nextStep: 'Confirm the exposure with legal.',
+      },
+    ]),
+  ).candidates[0];
+  assert.equal(withProse.reason, 'A regulator could impose penalties on this entity.');
+  assert.equal(withProse.nextStep, 'Confirm the exposure with legal.');
   assert.equal(parseCandidates(JSON.stringify(items)).candidates.length, 1);
   assert.equal(parseCandidates(`\`\`\`json\n${JSON.stringify(items)}\n\`\`\``).candidates.length, 1);
   assert.equal(parseCandidates(JSON.stringify({ annotations: items })).candidates.length, 1);
