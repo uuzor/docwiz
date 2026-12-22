@@ -150,6 +150,30 @@ export function statusLabel(status) {
 }
 
 /** Counts findings per category in taxonomy order, for the macro summary line. */
+/** Verdict states in the order the page line reads them; awaiting review is the heading's job. */
+const VERIFICATION_ORDER = Object.freeze(['verified', 'needs_reverification', 'rejected', 'resolved']);
+
+/**
+ * One line for the page: what has a verdict, split by what the verdict says. Findings still
+ * awaiting review are counted by the heading lozenge, so they are left out here — a page nobody
+ * has checked returns null rather than "0 verified", which would read as a failure.
+ */
+export function verificationSummary(annotations = []) {
+  const counts = {};
+  for (const annotation of annotations) {
+    if (!VERIFICATION_ORDER.includes(annotation.status)) continue;
+    counts[annotation.status] = (counts[annotation.status] ?? 0) + 1;
+  }
+  const parts = VERIFICATION_ORDER.filter((status) => counts[status]).map((status) => {
+    const count = counts[status];
+    if (status === 'needs_reverification') {
+      return `${count} ${count === 1 ? 'needs' : 'need'} re-verification`;
+    }
+    return `${count} ${status}`;
+  });
+  return parts.length ? parts.join(' · ') : null;
+}
+
 export function countByCategory(annotations = []) {
   const counts = {};
   for (const annotation of annotations) {

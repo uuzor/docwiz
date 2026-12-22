@@ -21,6 +21,7 @@ import {
   isAwaitingReview,
   priorityLabel,
   statusLabel,
+  verificationSummary,
 } from './messages.js';
 
 /** Severity reads as colour: removed for critical, and so on down to default. */
@@ -131,6 +132,7 @@ const App = () => {
   const counts = view.counts ?? {};
   const top = ['critical', 'high', 'medium', 'low'].find((priority) => Number(counts[priority] ?? 0) > 0) ?? null;
   const needsReview = annotations.filter((annotation) => isAwaitingReview(annotation.status)).length;
+  const verdictLine = verificationSummary(annotations);
 
   return (
     <Stack space="space.200">
@@ -145,6 +147,11 @@ const App = () => {
         ) : null}
         {needsReview > 0 ? <Lozenge appearance="moved">Needs review ({needsReview})</Lozenge> : null}
       </Inline>
+      {verdictLine ? (
+        <Text size="small" color="color.text.subtle">
+          {verdictLine}
+        </Text>
+      ) : null}
       {view.stale ? (
         <SectionMessage appearance="warning" title="This page changed after it was analyzed">
           <Stack space="space.100">

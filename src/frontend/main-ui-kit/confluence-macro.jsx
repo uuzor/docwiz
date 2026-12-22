@@ -38,6 +38,7 @@ import {
   reasonText,
   sensitivityLabel,
   statusLabel,
+  verificationSummary,
 } from './messages.js';
 import { attentionView } from './priority-view.js';
 import { cardStyle } from './styles.js';
@@ -322,6 +323,7 @@ const App = () => {
   const highestPriority = PRIORITY_ORDER.find((priority) => Number(priorityCounts[priority] ?? 0) > 0) ?? null;
   const needsReviewCount = annotations.filter((annotation) => isAwaitingReview(annotation.status)).length;
   const summaries = countByCategory(annotations);
+  const verdictLine = verificationSummary(annotations);
   const categoryOrder = Object.keys(CATEGORY_LABELS);
   const categories = [...new Set(annotations.map((annotation) => annotation.category))].sort(
     (left, right) => categoryOrder.indexOf(left) - categoryOrder.indexOf(right),
@@ -400,6 +402,12 @@ const App = () => {
       {summaries.length > 0 ? (
         <Text size="small" color="color.text.subtle">
           {summaries.map((entry) => `${entry.count} ${entry.label.toLowerCase()}${entry.count === 1 ? '' : 's'}`).join(' · ')}
+        </Text>
+      ) : null}
+      {/* Counted from the verdicts themselves, never a score: the page's review state in one line. */}
+      {verdictLine ? (
+        <Text size="small" color="color.text.subtle">
+          {verdictLine}
         </Text>
       ) : null}
 

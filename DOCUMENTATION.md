@@ -11,7 +11,7 @@ Two conventions run through the whole document:
   collected in Part 8.4 and labelled there, because a document that mixes the two is how a plan
   becomes a false claim.
 
-Last updated 2026-12-21, app 8.8.0.
+Last updated 2026-12-22, app 8.9.0.
 
 ## Contents
 
@@ -539,11 +539,17 @@ These are constraints, not preferences. Each one has a corresponding decision in
 | **Page macro** | `confluence-macro` | The primary reader surface: finding cards with priority/category/status lozenges, the exact quote, **Why it matters** and **Next** (prompt v4), confidence, the editor of the analysed version with its version number and the verifier, verify/reject/resolve, a stale banner, restricted/empty/not-analysed states, a full-quote modal (`getFullQuote` re-reads the body and flags if the page moved on), and **Create Jira task** with the linked issue on verified findings. |
 | **Space dashboard** | `confluence:globalPage` at `/docwiz` | Document-intelligence view of one space: coverage, counts, a **This week** panel rendering the same digest payload as Rovo/MCP, a filterable findings table (why + quote + sensitivity), pages needing attention, what the last analysis changed, and an Inspect modal with the full context (quote, why, who, what changed, source, urgency/sensitivity, next step, triage, full quote, Jira handoff and linked issue). |
 | **Admin settings** | `confluence:globalSettings` | Space selection and exclusions, confidence floor, per-page cap, daily token budget, Jira project key and issue type; per-space state, counts, start/stop; **Index** for the free crawl and **Analyze** for one-click budget-aware analysis of unanalysed/stale pages; field-level validation; today's token usage. |
-| **Page byline badge** | `confluence:contentBylineItem` | Dynamic title (`docwiz · 3 findings · Critical`) with a popup listing the page's findings. A restricted page reveals nothing, not even the count. |
+| **Page byline badge** | `confluence:contentBylineItem` | Dynamic title (`docwiz · 3 findings · Critical`) with a popup listing the page's findings and the page's counted review state. A restricted page reveals nothing, not even the count. |
 | **Context menu** | `confluence:contextMenu` | Select text → **Check with docwiz** shows findings on that page whose quote overlaps the selection, with an Analyze action when there is nothing yet. |
 
 Two cross-cutting behaviours:
 
+- **The page states its own review state, in counts.** The macro and the byline popup render one
+  line — `4 verified · 2 need re-verification · 1 rejected` — computed by `verificationSummary()`
+  from the verdicts themselves. Awaiting-review findings are excluded because the heading lozenge
+  already counts them, and a page with no verdicts renders nothing rather than "0 verified". This
+  is the honest version of a "confidence score": every number is a stored fact, none of it is a
+  model's estimate, and it is deliberately not a single blended score.
 - **Signal first.** The macro and the dashboard open on **critical and high**, count the medium and
   low findings they are holding back, and offer **Show all N**. An explicit filter always wins; a
   page with nothing high-signal shows everything rather than an empty list. One module
@@ -998,7 +1004,7 @@ compared with the visible product screen side by side.
 
 ## 8.1 What ships today
 
-Deployed to `development` as **8.8.0**; 588 unit tests and 42 integration tests (the latter need a
+Deployed to `development` as **8.9.0**; 591 unit tests and 42 integration tests (the latter need a
 MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 0 warnings.
 
 - **Ingestion and corpus:** Confluence API v2 source, deterministic block/entity/link extraction,

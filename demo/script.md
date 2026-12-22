@@ -170,40 +170,56 @@ beat, the read-only line. Those four are the pitch.
 
 ## Part C — written pitch
 
+The frame is borrowed from a competitor-shaped pitch and kept because it is true of us: *the right
+context at the moment of decision*. The mechanism is ours — a claim with a quote and a verdict, not
+a summary.
+
 ### 50 words (submission short description)
 
-> docwiz turns Confluence prose into a reviewable record: decisions, deadlines, risks and open
-> questions, each anchored to the exact sentence, each with a reason and a next step, each waiting
-> for a human to verify. Read-only by design, it tells you what a document committed you to — and
-> who has actually checked.
+> docwiz turns a Confluence page into decision-ready context at the moment you need it: every
+> decision, risk, deadline, amount and open question, quoted from the sentence that makes it,
+> attributed to the page's real history, and marked with whether a person has checked it since the
+> page last changed. Read-only against Confluence.
 
 ### 300 words (submission description)
 
-> **The problem.** The commitments that matter are buried in prose: a launch plan with an
-> unowned workstream, minutes recording an approval nobody linked to the budget, a vendor summary
-> with a notice period in paragraph nine. Search finds the page, not the sentence. A chatbot
-> summarises it, and then you cannot check the summary. And when the page is edited, nothing tells
-> you which decisions were reviewed against the old text.
+> **The problem is not missing pages. It is missing certainty.** The commitments that matter sit
+> inside prose: a launch plan with an unowned workstream, minutes recording an approval nobody
+> linked to the budget, a vendor summary with a 90-day notice period in paragraph nine. Search
+> finds the page, not the sentence. A chatbot summarises the page, and then you cannot check the
+> summary — and when the page is edited, nothing tells you which decisions were reviewed against
+> the text that no longer exists.
 >
 > **What docwiz does.** It reads a Confluence space and extracts findings across seven categories —
 > decision, requirement, risk, deadline, financial, action, question. Every finding is anchored to
 > a verbatim span of the page: if the model proposes a sentence the page does not contain, it is
-> dropped before it can become a finding. Each finding carries a deterministic priority, the
-> model's reason and next step, and a status that starts at **needs review**.
+> dropped before it can become a finding. Each carries a deterministic priority, a reason, a next
+> step, and a status that starts at **needs review**.
 >
-> **Why it is different.** Three things Confluence does not do. First, a finding is a claim, not a
-> page: it survives an edit as *needs re-verification* rather than silently staying true. Second,
-> verdicts are append-only events, so "who signed this off, against which version" is answerable
-> later. Third, nothing about people is inferred: the editor comes from page history, sensitivity
-> comes from page labels, and there is no owner field at all — the UI says so instead of guessing.
+> **Why it is different.** First, a finding is a claim, not a page: it survives an edit as *needs
+> re-verification* instead of silently staying true. Second, verdicts are append-only events, so
+> "who signed this off, against which version" stays answerable. Third, nothing about people is
+> inferred — the editor comes from page history, sensitivity from page labels, and there is no
+> owner field at all; the UI says "no owner assigned" rather than guessing. The page shows its own
+> review state as counted facts — *4 verified · 2 need re-verification* — never a model's
+> confidence score.
 >
 > **Built for the platform.** Forge SQL for state, Forge-hosted models (no external egress, no API
-> keys), async consumers for the long work, Rovo/MCP read-only tools over the same record, and one
+> keys), async consumers for the long work, read-only Rovo/MCP tools over the same record, and one
 > explicit Jira handoff on a click. The app holds no permission to write to Confluence, so
 > read-only is a property of the manifest, not a promise.
 >
 > **Measured, not asserted.** 88.5% precision and 86.3% recall on fourteen pages with 82
 > hand-written labels, 97.4%/95.0% at claim level, zero invented attributions.
+
+### The before/after, in one breath
+
+Before: two current, approved pages in the same space, both about the Northwind migration, each
+saying nobody has confirmed who owns the rollback. Neither knows the other exists, and nobody has
+signed anything off.
+
+After: the same pages, each finding quoted, each one either verified with a name and a version or
+flagged as needing re-verification, and the two of them visible in one review queue.
 
 ### If you present live: five slides
 
