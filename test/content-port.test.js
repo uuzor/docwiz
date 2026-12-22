@@ -41,6 +41,19 @@ test('extractText preserves the facts the model must find', async () => {
   assert.doesNotMatch(text, /<[a-z/][^>]*>/i, 'no markup leaks into the prompt');
 });
 
+test('storageToText decodes the entities Confluence writes for typographic characters', () => {
+  // A page typed in the editor arrives with these, and left undecoded they reach the model and the
+  // stored quote as the literal text "&rsquo;".
+  assert.equal(storageToText('<p>Company&rsquo;s plan &mdash; final</p>'), 'Company\u2019s plan \u2014 final');
+  assert.equal(storageToText('<p>&ldquo;quoted&rdquo; &hellip; &bull;</p>'), '\u201cquoted\u201d \u2026 \u2022');
+  assert.equal(storageToText('<p>&#8212; and &#x2014; and &#39;</p>'), '\u2014 and \u2014 and \'');
+});
+
+test('storageToText decodes once, and leaves a name it does not know alone', () => {
+  assert.equal(storageToText('<p>&amp;lt;</p>'), '&lt;');
+  assert.equal(storageToText('<p>&foo; 100&amp; up</p>'), '&foo; 100& up');
+});
+
 test('storageToText keeps paragraph boundaries and decodes entities', () => {
   assert.equal(storageToText('<p>a &amp; b</p><p>c</p>'), 'a & b\nc');
   assert.equal(storageToText('<h2>Term</h2><p>Body</p>'), 'Term\nBody');

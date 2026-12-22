@@ -133,7 +133,7 @@ the full list, the decisions behind it and the backlog.
 
 ```bash
 npm install
-npm test                       # 595 unit tests, no network, no database, no model
+npm test                       # 605 unit tests, no network, no database, no model
 npm run eval:library           # live model on the 14 labelled sample pages (needs .env)
 ```
 
@@ -150,6 +150,18 @@ Seed the 14-page sample library into a dev space (idempotent, matches by title):
 ```bash
 node --env-file-if-exists=.env scripts/seed-sample-pages.js
 ```
+
+Load a real finance corpus — five years of one company's 10-K filings from SEC EDGAR, cut into
+pages of at least 4000 words each (public domain, verbatim):
+
+```bash
+node --env-file-if-exists=.env scripts/load-finance-space.js --dry-run   # plan and word counts
+node --env-file-if-exists=.env scripts/load-finance-space.js             # create the space and pages
+```
+
+The space key (`FINOPS`), the company (`DOCWIZ_FINANCE_CIK`, default Amazon.com) and the word floor
+(`DOCWIZ_FINANCE_MIN_WORDS`) are environment variables. This is the corpus to index when you want to
+see what the product does on documents that were not written for it.
 
 ## Documentation
 
