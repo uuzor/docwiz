@@ -269,6 +269,29 @@ test('a run that is still updating is not called stalled', async () => {
   assert.equal(settings.spaces[0].stalled, false);
 });
 
+test('progress polling answers without a clock being passed in', async () => {
+  // The screen polls this while a crawl runs. It used to throw here for want of a `now`, which the
+  // screen reported as "something went wrong" and read as a failed index.
+  const h = harness({
+    state: {
+      spaceKey: 'solenym',
+      spaceId: '4063244',
+      source: 'confluence',
+      state: 'indexing',
+      cursorDocumentId: 'token',
+      documentsIndexed: 1,
+      lastRunState: 'running',
+      updatedAt: NOW,
+    },
+  });
+
+  const progress = await getProgress({ ...h, spaceKey: 'solenym' });
+
+  assert.equal(progress.state, 'indexing');
+  assert.equal(typeof progress.stalled, 'boolean');
+  assert.deepEqual(progress.counts, { indexed: 0, stale: 0, pending: 0, trashed: 0 });
+});
+
 test('stopping writes the flag the crawl checks between pages', async () => {
   const h = harness();
 

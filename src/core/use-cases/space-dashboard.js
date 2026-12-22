@@ -20,6 +20,9 @@ export const DASHBOARD_DRIFT_LIMIT = 20;
  */
 export const DASHBOARD_DOCUMENT_SCAN_LIMIT = 500;
 
+/** How many permission checks may be in flight at once while the dashboard filters a space. */
+export const READ_CHECK_CONCURRENCY = 8;
+
 const zeroCoverage = () => ({ live: 0, analyzed: 0, stale: 0, unanalyzed: 0, indexing: 0, trashed: 0 });
 const zeroCounts = () => ({ byPriority: {}, byCategory: {}, byStatus: {}, total: 0 });
 
@@ -130,18 +133,26 @@ export async function spaceDashboard({
 async function scanReadableDocuments({ spaceKey, documentRepository, canReadDocument }) {
   const all = await documentRepository.listBySpace(spaceKey, { limit: DASHBOARD_DOCUMENT_SCAN_LIMIT });
   const allowedByDocument = new Map();
-  const documents = [];
 
-  for (const document of all) {
-    let allowed = false;
-    try {
-      allowed = Boolean(await canReadDocument(document.documentId));
-    } catch {
-      allowed = false;
-    }
-    allowedByDocument.set(String(document.documentId), allowed);
-    if (allowed) documents.push(document);
+  // When the Authorize API is unavailable each check is an as-user request to Confluence. Doing
+  // them one at a time put a 500-page space over the 25 s resolver limit, which surfaced as a
+  // dashboard that never loaded. A small window keeps the requests honest without serialising them.
+  for (let start = 0; start < all.length; start += READ_CHECK_CONCURRENCY) {
+    const window = all.slice(start, start + READ_CHECK_CONCURRENCY);
+    await Promise.all(
+      window.map(async (document) => {
+        let allowed = false;
+        try {
+          allowed = Boolean(await canReadDocument(document.documentId));
+        } catch {
+          allowed = false;
+        }
+        allowedByDocument.set(String(document.documentId), allowed);
+      }),
+    );
   }
+
+  const documents = all.filter((document) => allowedByDocument.get(String(document.documentId)) === true);
 
   return {
     documents,

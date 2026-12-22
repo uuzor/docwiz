@@ -1,6 +1,8 @@
 import { Queue } from '@forge/events';
 import { makeResolver } from '@forge/resolver';
 
+import { timedResolvers } from './timing.js';
+
 import { readJiraSettings } from '../core/jira-settings.js';
 import { VERDICT_STATUSES } from '../core/taxonomy.js';
 import { readSettings, startIndex } from '../core/use-cases/admin-settings.js';
@@ -34,7 +36,7 @@ const deps = () => ({
 
 const text = (value) => (value === null || value === undefined || value === '' ? null : String(value).trim());
 
-export const handler = makeResolver({
+const resolvers = {
   getSpaces: async () => {
     const settings = await readSettings({ ...deps(), spaceSource: new ConfluenceSource() });
 
@@ -168,4 +170,6 @@ export const handler = makeResolver({
       return { ok: false, reason: 'jira_failed', message: error?.message ?? String(error) };
     }
   },
-});
+};
+
+export const handler = makeResolver(timedResolvers(resolvers));

@@ -1,6 +1,8 @@
 import { Queue } from '@forge/events';
 import { makeResolver } from '@forge/resolver';
 
+import { timedResolvers } from './timing.js';
+
 import { getProgress, readSettings, saveSettings, startIndex, stopIndex } from '../core/use-cases/admin-settings.js';
 import { startSpaceAnalysis } from '../core/use-cases/start-space-analysis.js';
 import { ConfluenceSource } from '../infrastructure/confluence/confluence-source.js';
@@ -26,7 +28,7 @@ const deps = () => ({
   llmUsageRepository: new SqlLlmUsageRepository(),
 });
 
-export const handler = makeResolver({
+const resolvers = {
   getSettings: async () => {
     const settings = await readSettings({
       ...deps(),
@@ -91,4 +93,6 @@ export const handler = makeResolver({
       ...deps(),
       spaceKey: request?.payload?.spaceKey ? String(request.payload.spaceKey) : null,
     }),
-});
+};
+
+export const handler = makeResolver(timedResolvers(resolvers));
