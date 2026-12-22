@@ -24,7 +24,7 @@ stores lives in your own Atlassian cloud instance.
 | Token usage counters: model name, token counts, credits, outcome, hour window | The model call itself | Enforcing the administrator's daily budget | While the installation exists |
 
 docwiz does **not** store: email addresses, display names, IP addresses, browser or device data,
-analytics or telemetry, passwords, or any credential. There is no tracking of people across sites.
+analytics or telemetry (beyond the platform logs described below), passwords, or any credential. There is no tracking of people across sites.
 The database table reserved for team and owner resolution is empty: that feature is not shipped.
 
 Page text may itself contain personal data, because people write names, addresses and salaries into
@@ -51,6 +51,19 @@ index or aggregate personal data from them, and it never sends them anywhere.
 
 No Confluence write scope is requested. docwiz cannot create, edit or delete pages, comments or
 attachments, and it cannot change permissions.
+
+## Platform logs
+
+Atlassian's install screen tells you that the app vendor can access app logs for troubleshooting, and
+that an administrator can disable that access or view and download the logs from
+`admin.atlassian.com`. That is accurate for docwiz.
+
+- Forge records invocation logs for the app's functions. They can contain page ids, space keys and
+  account ids — the identifiers already listed above — and error messages.
+- Our own log statements do not include page text, quotes or the content of any finding.
+- The logs live in Atlassian's platform, not in a system we operate. They are read only to diagnose a
+  fault someone has reported, and are not copied anywhere else.
+- An administrator can disable vendor log access at any time without affecting how the app works.
 
 ## Retention and deletion
 
