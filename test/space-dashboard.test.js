@@ -410,3 +410,40 @@ test('the changelog is empty when no analysis has compared two versions', async 
 
   assert.deepEqual(dashboard.drift, []);
 });
+
+test('permission checks overlap instead of running one page at a time', async () => {
+  // With authorize() unavailable each check is a Confluence request; serially a full space went
+  // past the 25 s resolver limit and the dashboard never rendered.
+  const documents = Array.from({ length: 24 }, (unused, index) => ({
+    documentId: String(1000 + index),
+    spaceKey: 'solenym',
+    title: `Page ${index}`,
+    currentVersion: 1,
+    analyzedVersion: 1,
+    indexState: 'indexed',
+  }));
+
+  let inFlight = 0;
+  let peak = 0;
+  const canReadDocument = async () => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return true;
+  };
+
+  const documentRepository = { listBySpace: async () => documents, countByState: async () => ({}) };
+  const result = await spaceDashboard({
+    spaceKey: 'solenym',
+    documentRepository,
+    annotationRepository: new InMemoryAnnotationRepository({ documentRepository }),
+    configRepository: new InMemoryConfigRepository({}),
+    canReadDocument,
+    space: null,
+  });
+
+  assert.equal(result.coverage.live, 24, 'every readable page is still counted');
+  assert.ok(peak > 1, `checks should overlap, peak was ${peak}`);
+  assert.ok(peak <= 8, `the window stays bounded, peak was ${peak}`);
+});

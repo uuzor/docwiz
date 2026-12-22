@@ -165,7 +165,7 @@ function isFresh(updatedAt, now, staleAfterMs = DEFAULT_STALE_AFTER_MS) {
   return now.getTime() - stamp.getTime() < staleAfterMs;
 }
 
-async function readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository, now }) {
+async function readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository, now = new Date() }) {
   const row = spaceRepository ? await spaceRepository.get(spaceKey) : null;
   const counts = documentRepository ? await documentRepository.countByState(spaceKey) : {};
   const stopped = configRepository ? await configRepository.get(stopKey(spaceKey)) : null;
@@ -357,7 +357,7 @@ export async function stopIndex({ spaceKey, configRepository, now = new Date() }
   return { stopped: true, spaceKey };
 }
 
-export async function getProgress({ spaceKey, spaceRepository, documentRepository, configRepository }) {
+export async function getProgress({ spaceKey, spaceRepository, documentRepository, configRepository, now = new Date() }) {
   if (!spaceKey) return { spaceKey: null };
-  return { spaceKey, ...(await readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository })) };
+  return { spaceKey, ...(await readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository, now })) };
 }
