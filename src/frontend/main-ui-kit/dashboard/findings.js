@@ -7,6 +7,7 @@ export const SORTS = Object.freeze([
   { key: 'worst', label: 'Worst first' },
   { key: 'newest', label: 'Newest' },
   { key: 'page', label: 'Page' },
+  { key: 'soonest', label: 'Soonest first' },
 ]);
 
 const rank = (priority) => {
@@ -23,6 +24,20 @@ const byDate = (left, right) => String(right.createdAt ?? '').localeCompare(Stri
  */
 export function sortFindings(findings, sort) {
   if (sort === 'newest') return [...findings].sort(byDate);
+  if (sort === 'soonest') {
+    // Overdue first, then the nearest deadline. A finding with no date in its quote sorts last
+    // rather than pretending to be urgent.
+    const days = (finding) =>
+      typeof finding.exposure?.due?.daysLeft === 'number' ? finding.exposure.due.daysLeft : null;
+    return [...findings].sort((left, right) => {
+      const a = days(left);
+      const b = days(right);
+      if (a === null && b === null) return rank(left.priority) - rank(right.priority);
+      if (a === null) return 1;
+      if (b === null) return -1;
+      return a - b || rank(left.priority) - rank(right.priority);
+    });
+  }
   if (sort === 'page') {
     return [...findings].sort(
       (left, right) =>
