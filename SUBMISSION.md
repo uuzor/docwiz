@@ -102,6 +102,52 @@ Adjust the first sentence if you have shipped Forge before — the rest is accur
 > - Every number in the submission (88.5% precision, 86.3% recall, 82 labels, 14 pages, 591 unit
 >   tests) comes from a script in this repository that can be re-run, not from a model's estimate.
 
+## 7. Distribution form (Marketplace listing)
+
+| Field | Answer |
+| --- | --- |
+| Support contact (email or URL) | `https://github.com/uuzor/docwiz/issues` |
+| Privacy policy URL | `https://github.com/uuzor/docwiz/blob/main/PRIVACY.md` |
+| Terms of service URL | `https://github.com/uuzor/docwiz/blob/main/TERMS.md` |
+| Personal Data Declaration | **Yes** — see below |
+
+The two policy documents are in the repository (`PRIVACY.md`, `TERMS.md`) and the repo is public, so
+the URLs above resolve as soon as the files are on `main`. They must be reachable without logging
+in: a private repository or a `file://` path will be rejected.
+
+### Personal Data Declaration — the answer is Yes, not No
+
+The form's own wording decides it: *"Select Yes if you copy and store personal data associated with
+user references (e.g. AccountID) in your own systems or if you cache data for longer than 24
+hours."* docwiz does both. Selecting **No** would be a false declaration, and it is checkable against
+the schema in this repository:
+
+| Stored | Column | Why it is there |
+| --- | --- | --- |
+| Page editor's account id, per version | `document_versions.author_account_id` | Attribution of the analysed version, taken from Confluence version history |
+| Account id on each finding | `annotations.author_account_id` | Same attribution, denormalised onto the finding |
+| Account id of the person who verified, rejected or resolved | `annotation_events.actor_account_id` | The review audit trail. Append-only and never deleted |
+| Account id that requested an analysis | `jobs.requested_by` | Queue bookkeeping and abuse prevention |
+| Page text and the quotes behind each finding | `document_blocks`, `annotations.quote_excerpt` | The anchor that makes a finding checkable |
+
+Retention is the life of the installation, not 24 hours: verdict events are append-only by design,
+because "who signed this off, against which version" is the product. Everything stays in the
+customer's Atlassian instance in Forge SQL, with no external sub-processors, and uninstalling the
+app removes the storage.
+
+Paste-ready justification if the form offers a free-text field:
+
+> docwiz stores Atlassian account identifiers in Forge SQL: the page editor's account id per
+> analysed version, the account id recorded on each finding, the account id of the person who
+> verified, rejected or resolved a finding (append-only review events), and the requesting account
+> id on analysis jobs. It also stores the page text it quotes. Findings and verdicts are retained
+> for the life of the installation, well beyond 24 hours, because the review record is the product.
+> No names, emails or IP addresses are stored; no data leaves the customer's Atlassian instance; and
+> uninstalling the app removes the app's storage.
+
+If the listing asks for a support **email** rather than a URL, use a dedicated address you are happy
+to publish — do not put a personal mailbox in a public listing.
+
 ## Before you submit — the three things only you can do
 
 1. **Click-test the install link** in a private window and, if it works, confirm `TESTING.md` reads
