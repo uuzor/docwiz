@@ -53,9 +53,9 @@ Forge, end to end, with no external service in the data path.
   durations, percentages) and links with exact offsets are extracted without a model, so freshness,
   similarity and drift are cheap and reproducible.
 - **Rovo and MCP.** Three read-only MCP tools (`get-page-findings`, `search-findings`,
-  `attention-digest`) for third-party agents, and the app's own Rovo agent, declared in the
-  manifest, which can additionally call the three mutating actions — gated in the prompt and
-  confirmed by Forge's own action dialog.
+  `attention-digest`) declared under `rovo:mcp`, for third-party agents; and the app's own Rovo
+  agent under `rovo:agent`, which can additionally call the three mutating actions — gated in the
+  prompt and confirmed by Forge's own action dialog.
 - **An evaluation harness, not a vibe check.** Five synthetic golden fixtures plus fourteen real
   sample pages with 82 hand-written labels, run against the live model.
 
@@ -108,9 +108,9 @@ installs, configures and loads credentials on first use.
   and against which version" survives re-analysis and page edits.
 - **One read path.** The macro, the dashboard, the Rovo agent and MCP all render the same payload,
   including the stale flag and the human verdict — a tool caller sees exactly what a reader sees.
-- **The agent ships in the manifest.** No Studio build, no copy-pasted instructions: six actions,
-  a mutation gate, and a test that asserts the documented prompt is byte-identical to the one in
-  the manifest.
+- **The agent ships in the manifest.** `rovo:agent: docwiz-agent` in `manifest.yml` — no Studio
+  build, no copy-pasted instructions: six actions, a mutation gate, and a test that asserts the
+  documented prompt is byte-identical to the one in the manifest.
 - **We deleted our own claims.** During review we removed every statement about Teamwork Graph,
   owners and confidentiality that the app could not support. The submission says less than the first
   draft and is worth more.
