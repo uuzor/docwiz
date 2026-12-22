@@ -2,6 +2,7 @@ import { CONFIDENCE_FLOOR_KEY, MAX_FINDINGS_KEY, readAnalysisSettings, readDaily
 import { DAILY_TOKEN_BUDGET_KEY } from '../budget.js';
 import { EXCLUDED_SPACES_KEY, INDEX_SPACES_KEY, isSpaceExcluded, parseExcludedSpaces, parseIndexedSpaces } from '../corpus.js';
 import { assertInstant } from '../instant.js';
+import { DEFAULT_STALE_AFTER_MS } from './index-space.js';
 import {
   JIRA_ISSUE_TYPE_KEY,
   JIRA_PROJECT_KEY,
@@ -103,7 +104,7 @@ export async function readSettings({
       listed: space.listed,
       selected: selected.includes(space.spaceKey),
       excluded: isSpaceExcluded(space.spaceKey, excluded),
-      ...(await readSpaceProgress({ spaceKey: space.spaceKey, spaceRepository, documentRepository, configRepository })),
+      ...(await readSpaceProgress({ spaceKey: space.spaceKey, spaceRepository, documentRepository, configRepository, now })),
     })),
   );
 
@@ -153,13 +154,29 @@ export async function readSettings({
   };
 }
 
-async function readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository }) {
+/**
+ * Whether a row has been touched inside the window a live crawl keeps updating it. A consumer that
+ * was killed mid-run (a deploy, a timeout) leaves `state = indexing` and `last_run_state = running`
+ * behind with no process to clear them, so age is the only evidence that the run is dead.
+ */
+function isFresh(updatedAt, now, staleAfterMs = DEFAULT_STALE_AFTER_MS) {
+  const stamp = updatedAt instanceof Date ? updatedAt : updatedAt ? new Date(updatedAt) : null;
+  if (!stamp || Number.isNaN(stamp.getTime())) return true;
+  return now.getTime() - stamp.getTime() < staleAfterMs;
+}
+
+async function readSpaceProgress({ spaceKey, spaceRepository, documentRepository, configRepository, now }) {
   const row = spaceRepository ? await spaceRepository.get(spaceKey) : null;
   const counts = documentRepository ? await documentRepository.countByState(spaceKey) : {};
   const stopped = configRepository ? await configRepository.get(stopKey(spaceKey)) : null;
+  const state = row?.state ?? null;
 
   return {
-    state: row?.state ?? null,
+    state,
+    // An indexing row nobody is updating is a dead run, not a busy one. The screen needs to say
+    // so, or the only visible symptom is two buttons that never come back.
+    stalled: state === 'indexing' && !isFresh(row?.updatedAt, now),
+    updatedAt: row?.updatedAt ?? null,
     lastRunState: row?.lastRunState ?? null,
     lastError: row?.lastError ?? null,
     lastFullRun: row?.lastFullRun ?? null,
@@ -309,8 +326,13 @@ export async function startIndex({ spaceKey, configRepository, spaceRepository =
     return { queued: false, reason: 'not_selected' };
   }
 
+  // Refuse only a run that is actually alive. A killed consumer leaves `running` on the row
+  // forever, and refusing on the flag alone wedged the space: the UI disables Index while the
+  // state says indexing, and the resolver refused to queue behind a process that no longer exists.
   const row = spaceRepository ? await spaceRepository.get(spaceKey) : null;
-  if (row?.lastRunState === 'running') return { queued: false, reason: 'already_running' };
+  if (row?.lastRunState === 'running' && isFresh(row?.updatedAt, now)) {
+    return { queued: false, reason: 'already_running' };
+  }
 
   // Clearing the flag here rather than in the consumer means a stop request that lands between
   // the click and the invocation cannot be swallowed by the next run. Blanked, not deleted: that

@@ -27,6 +27,7 @@ const RUN_APPEARANCE = {
   failed: 'removed',
   stopping: 'moved',
   indexing: 'inprogress',
+  stalled: 'removed',
   idle: 'default',
 };
 
@@ -326,7 +327,13 @@ const App = () => {
           ],
         }}
         rows={settings.spaces.map((space) => {
-          const runState = space.state === 'indexing' ? 'indexing' : space.stopRequested ? 'stopping' : space.lastRunState;
+          // `stalled` is computed server-side from the row's age: a crawl killed mid-run leaves
+          // state=indexing with no process behind it, and that must not look busy forever.
+          const runState = space.state === 'indexing'
+            ? (space.stalled ? 'stalled' : 'indexing')
+            : space.stopRequested
+              ? 'stopping'
+              : space.lastRunState;
           // Work buttons follow the saved selection/exclusion: changing a checkbox without pressing
           // Work is enabled by the form, not by the saved settings: the click saves the selection
           // first, so a ticked checkbox is enough. Exclusion still wins.
@@ -337,8 +344,15 @@ const App = () => {
             (key) => String(key).toLowerCase() === String(space.spaceKey).toLowerCase(),
           );
           const workDisabled = busySpace !== null || !pendingSelected || pendingExcluded;
-          const run = runState ? (
+          const lozenge = runState ? (
             <Lozenge appearance={RUN_APPEARANCE[runState] ?? 'default'}>{runState}</Lozenge>
+          ) : null;
+          const run = runState === 'stalled' ? (
+            <Tooltip content="No progress for 30 minutes: the run was interrupted. Press Index to restart it.">
+              {lozenge}
+            </Tooltip>
+          ) : runState ? (
+            lozenge
           ) : (
             <Text color="color.text.subtle">never run</Text>
           );
@@ -394,7 +408,7 @@ const App = () => {
                     <Button
                       appearance="primary"
                       spacing="compact"
-                      isDisabled={workDisabled || space.state === 'indexing'}
+                      isDisabled={workDisabled || (space.state === 'indexing' && !space.stalled)}
                       onClick={() => control('startIndex', space.spaceKey)}
                     >
                       {busySpace === space.spaceKey ? 'Starting…' : 'Index'}
@@ -402,7 +416,7 @@ const App = () => {
                     <Button
                       appearance="default"
                       spacing="compact"
-                      isDisabled={workDisabled || space.state === 'indexing'}
+                      isDisabled={workDisabled || (space.state === 'indexing' && !space.stalled)}
                       onClick={() => control('startAnalysis', space.spaceKey)}
                     >
                       Analyze
