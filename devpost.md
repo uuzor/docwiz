@@ -150,6 +150,14 @@ line in a file.
   to be quoted and attributed like any other finding, with a retention rule and a privacy statement
   that names it. Not a "recent discussions" summary panel.
 
+## Try it
+
+Install (Forge, Confluence Cloud): `https://developer.atlassian.com/console/install/9c6719ee-23dd-458f-bed2-d9f2334b5963?product=confluence&environment=development`
+
+Judge-facing test path, in `TESTING.md`: install, pick a space, **Index** then **Analyze**, verify
+one finding, edit the page, watch it become **needs re-verification**. No credentials are required —
+the app reads pages in your own site and sends nothing outside Atlassian.
+
 ## Built with
 
 Forge, Forge UI Kit 2, Forge SQL, Forge-hosted LLM, Forge events and queues, Rovo agents, MCP,
