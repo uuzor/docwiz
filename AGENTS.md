@@ -5,6 +5,18 @@ architecture, evaluation and roadmap live in `DOCUMENTATION.md`; the front door 
 
 Read `DOCUMENTATION.md` §2.1 before touching `src/`, and Part 8 before promising anything.
 
+## Finance corpus (dev site)
+
+`scripts/load-finance-space.js` creates the `FINOPS` space and loads five years of one company's
+10-K filings from SEC EDGAR (public domain, verbatim), cut at paragraph boundaries into pages of at
+least 4000 words. Loaded 2026-12-22: 51 pages, 215k words, Amazon.com FY2021-FY2025.
+
+- The scoped tokens are split: `CONFLUENCE_API_TOKEN` reads (and cannot create), `CONFLUENCE_WRITE_TOKEN`
+  creates pages (and cannot list). `api()` picks by method for that reason.
+- `POST /wiki/api/v2/spaces` needs `description: {value, representation}`, not a nested `plain` object.
+- Confluence re-serialises typographic characters as named entities (`&rsquo;`, `&mdash;`) in storage
+  format. `storageToText` must decode them or the model reads the wire format; see the decoder tests.
+
 ## Hard rules
 
 - **Read-only against Confluence content.** No `write:confluence-content` scope exists, so never
