@@ -13,6 +13,13 @@ import { extractEntities } from './entities.js';
 const DAY_MS = 86_400_000;
 const QUARTER_END = { 1: [3, 31], 2: [6, 30], 3: [9, 30], 4: [12, 31] };
 
+/**
+ * "unless written notice is given 30 days before the renewal date". The number is a notice period,
+ * and the date that matters is 30 days before the renewal — the last day a cancellation works.
+ * Only read when a duration and the word notice sit in the same sentence.
+ */
+const NOTICE_PATTERNS = [/\bnotice\b[^.]{0,80}?(\d{1,3})\s+days?/i, /(\d{1,3})\s+days?\b[^.]{0,80}?\bnotice\b/i];
+
 /** "by", "due", "expires", "unless cancelled": the text asks for a date to be watched. */
 const DEADLINE_WORDS = /\b(expir\w*|due|by|renew\w*|deadline|no later than|before|until|cancel\w*)\b/i;
 
@@ -29,10 +36,11 @@ export function readExposure(text, { now = new Date(), category = null } = {}) {
   const money = largestAmount(entities);
   const deadline = category === 'deadline' || DEADLINE_WORDS.test(text);
   const due = nextDue(entities, now);
+  const notice = due ? noticeBy(due, noticeDays(text), deadline) : null;
 
   return {
     money,
-    due: due ? { ...due, overdue: deadline && due.daysLeft < 0 } : null,
+    due: due ? { ...due, overdue: deadline && due.daysLeft < 0, notice } : null,
     deadline,
   };
 }
@@ -82,6 +90,26 @@ function nextDue(entities, now) {
   if (ahead.length > 0) return ahead[0];
 
   return placed.sort((a, b) => b.daysLeft - a.daysLeft)[0] ?? null;
+}
+
+function noticeDays(text) {
+  for (const pattern of NOTICE_PATTERNS) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const days = Number(match[1]);
+    if (Number.isInteger(days) && days > 0 && days <= 365) return days;
+  }
+  return null;
+}
+
+/** The last day notice works, counted back from the date the quote names. */
+function noticeBy(due, days, deadline) {
+  if (!days) return null;
+  const end = Date.parse(`${due.iso}T00:00:00Z`);
+  if (!Number.isFinite(end)) return null;
+  const iso = new Date(end - days * DAY_MS).toISOString().slice(0, 10);
+  const daysLeft = due.daysLeft - days;
+  return { days, iso, daysLeft, overdue: deadline && daysLeft < 0 };
 }
 
 function startOfDay(now) {

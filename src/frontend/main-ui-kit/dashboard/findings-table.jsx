@@ -12,7 +12,7 @@ import {
   sensitivityLabel,
 } from '../messages.js';
 import { SORTS, sortFindings } from './findings.js';
-import { dueLabel, moneyLabel, pageUrl, short } from './format.js';
+import { moneyLabel, pageUrl, short, urgencyLabel } from './format.js';
 
 // Rebalanced when "Why it matters" and "Edited by" replaced the verifier, confidence and date
 // cells: those three live in the details modal now, where they have room to be read.
@@ -94,12 +94,12 @@ export const FindingsTable = ({ findings, spaceKey, siteUrl, sort, onSortChange,
               content: (
                 <Stack space="space.050">
                   <Text weight="medium">{moneyLabel(finding.exposure?.money) ?? '—'}</Text>
-                  {dueLabel(finding.exposure?.due) ? (
+                  {urgencyLabel(finding.exposure?.due) ? (
                     <Text
                       size="small"
-                      color={finding.exposure?.due?.overdue ? 'color.text.danger' : 'color.text.subtle'}
+                      color={urgencyLabel(finding.exposure?.due).overdue ? 'color.text.danger' : 'color.text.subtle'}
                     >
-                      {dueLabel(finding.exposure?.due)}
+                      {urgencyLabel(finding.exposure?.due).text}
                     </Text>
                   ) : null}
                 </Stack>
