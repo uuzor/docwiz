@@ -86,14 +86,18 @@ export const handler = makeResolver({
   // queues is identical. Deliberately the only work trigger here — indexing costs Confluence
   // requests, not model credits, so it is safe to offer next to Refresh. Analyze stays on the
   // settings screen, where an admin is spending money on purpose.
-  startIndex: async (request) =>
-    withSchemaRetry(() =>
+  startIndex: async (request) => {
+    const result = await withSchemaRetry(() =>
       startIndex({
         ...deps(),
         spaceKey: text(request?.payload?.spaceKey),
         queue: new Queue({ key: 'crawl' }),
       }),
-    ),
+    );
+
+    console.log(JSON.stringify({ component: 'start-index', from: 'dashboard', ...result }));
+    return result;
+  },
 
   // On-demand full quote for the dashboard's Inspect modal: one re-read of the page body per
   // opened finding, never on dashboard load (same contract as the macro's getFullQuote).

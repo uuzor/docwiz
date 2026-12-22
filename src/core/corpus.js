@@ -8,9 +8,9 @@
 export const EXCLUDED_SPACES_KEY = 'excluded_spaces';
 
 /**
- * The spaces an admin chose to index. Written by the settings screen (W11); until it is set,
- * nothing is crawled, because indexing every space on a site by default is a surprise nobody
- * asked for. Exclusions still apply on top of this list.
+ * The spaces an admin chose to index. Written by the settings screen (W11) and by pressing Index on
+ * a space, which enrols it. Until it holds a key, nothing is crawled, because indexing every space
+ * on a site by default is a surprise nobody asked for. Exclusions still apply on top of this list.
  */
 export const INDEX_SPACES_KEY = 'index.spaces';
 

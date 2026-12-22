@@ -321,9 +321,13 @@ export async function startIndex({ spaceKey, configRepository, spaceRepository =
   const excluded = parseExcludedSpaces(await configRepository.get(EXCLUDED_SPACES_KEY));
   if (isSpaceExcluded(spaceKey, excluded)) return { queued: false, reason: 'space_excluded' };
 
+  // Index is an explicit instruction about this space, so it enrols it rather than refusing:
+  // a button on a row that answers "select this space first" is a dead end, and the selection
+  // list exists to stop a *site-wide* default crawl, not to gate a named space.
   const selected = parseIndexedSpaces(await configRepository.get(INDEX_SPACES_KEY));
-  if (!selected.some((key) => key.toLowerCase() === String(spaceKey).toLowerCase())) {
-    return { queued: false, reason: 'not_selected' };
+  const enrolled = selected.some((key) => key.toLowerCase() === String(spaceKey).toLowerCase());
+  if (!enrolled) {
+    await configRepository.set(INDEX_SPACES_KEY, JSON.stringify([...selected, String(spaceKey)]), now);
   }
 
   // Refuse only a run that is actually alive. A killed consumer leaves `running` on the row
@@ -338,7 +342,7 @@ export async function startIndex({ spaceKey, configRepository, spaceRepository =
   // the click and the invocation cannot be swallowed by the next run. Blanked, not deleted: that
   // is what `indexSpace` writes when it consumes the flag, so both paths leave the same value.
   await configRepository.set(stopKey(spaceKey), '', now);
-  return enqueueCrawl({ spaceKey, queue, now });
+  return { ...(await enqueueCrawl({ spaceKey, queue, now })), enrolled: !enrolled };
 }
 
 /**

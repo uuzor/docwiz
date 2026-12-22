@@ -148,24 +148,49 @@ test('starting a crawl enqueues the space and clears a previous stop', async () 
   assert.equal(await h.configRepository.get(stopKey('solenym')), '', 'blanked, the same value the crawl writes when it consumes the flag');
 });
 
-test('a crawl is refused for an excluded space, an unselected space, or one already running', async () => {
+test('a crawl is refused for an excluded space or one already running', async () => {
   const excluded = harness({ config: { excluded_spaces: JSON.stringify(['hr']) } });
   assert.deepEqual(await startIndex({ ...excluded, spaceKey: 'hr', now: NOW }), { queued: false, reason: 'space_excluded' });
 
-  const unselected = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
-  assert.deepEqual(await startIndex({ ...unselected, spaceKey: 'eng', now: NOW }), { queued: false, reason: 'not_selected' });
-
   const running = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
-  running.spaceRepository.get = async () => ({ spaceKey: 'solenym', lastRunState: 'running' });
+  running.spaceRepository.get = async () => ({
+    spaceKey: 'solenym',
+    lastRunState: 'running',
+    updatedAt: new Date(NOW.getTime() - 60 * 1000),
+  });
   assert.deepEqual(await startIndex({ ...running, spaceKey: 'solenym', now: NOW }), { queued: false, reason: 'already_running' });
   assert.deepEqual(running.queue.pushed, [], 'nothing is queued when the claim would be refused anyway');
+});
 
-  const unconfigured = harness();
-  assert.deepEqual(
-    await startIndex({ ...unconfigured, spaceKey: 'solenym', now: NOW }),
-    { queued: false, reason: 'not_selected' },
-    'an empty saved selection does not mean every space',
-  );
+test('pressing Index enrols the space it names instead of refusing it', async () => {
+  // The button sits on a row, so it is an instruction about that space. Refusing with
+  // "select this space first" made the only visible control on the row a dead end.
+  const h = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
+
+  const result = await startIndex({ ...h, spaceKey: 'eng', now: NOW });
+
+  assert.equal(result.queued, true);
+  assert.equal(result.enrolled, true);
+  assert.deepEqual(JSON.parse(await h.configRepository.get('index.spaces')), ['solenym', 'eng']);
+});
+
+test('indexing a space that is already enrolled does not rewrite the list', async () => {
+  const h = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
+
+  const result = await startIndex({ ...h, spaceKey: 'SOLENYM', now: NOW });
+
+  assert.equal(result.queued, true);
+  assert.equal(result.enrolled, false, 'case-insensitive match is the same space');
+  assert.deepEqual(JSON.parse(await h.configRepository.get('index.spaces')), ['solenym']);
+});
+
+test('an install with no selection still indexes the space an admin names', async () => {
+  const h = harness();
+
+  const result = await startIndex({ ...h, spaceKey: 'solenym', now: NOW });
+
+  assert.equal(result.queued, true);
+  assert.deepEqual(JSON.parse(await h.configRepository.get('index.spaces')), ['solenym'], 'one space, never every space');
 });
 
 test('a dead run does not block the next crawl', async () => {
