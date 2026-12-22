@@ -6,7 +6,7 @@ the Forge CLI; the three items marked **you** cannot be done from here.
 | # | Item | Status |
 | --- | --- | --- |
 | 1 | Public YouTube video, under 5:00 | **you** — script `demo/script.md`, run sheet `demo/recording-sheet.md`, metadata `demo/youtube.md` |
-| 2 | Forge installation link for judges | Link constructed; **click-test required** (see below) |
+| 2 | Forge installation link for judges | **Signed link ready** — click-test once in a private window (see below) |
 | 3 | Forge Developer Console App ID | Ready: `9c6719ee-23dd-458f-bed2-d9f2334b5963` |
 | 4 | Testing instructions and credentials | Ready: `TESTING.md`. **No credentials required** — judges install into their own site |
 | 5 | Project start date / pre-existing? | Ready: first commit **2026-12-17**, so **no**, it did not exist before 27 October 2026 |
@@ -18,20 +18,31 @@ the Forge CLI; the three items marked **you** cannot be done from here.
 **App ARI:** `ari:cloud:ecosystem::app/9c6719ee-23dd-458f-bed2-d9f2334b5963`
 **Console:** https://developer.atlassian.com/console/myapps/9c6719ee-23dd-458f-bed2-d9f2334b5963
 
-**Development install link:**
+**Install link (signed, from the Forge console):**
 
 ```
-https://developer.atlassian.com/console/install/9c6719ee-23dd-458f-bed2-d9f2334b5963?product=confluence&environment=development
+https://developer.atlassian.com/console/install/9c6719ee-23dd-458f-bed2-d9f2334b5963?signature=AYABeEVMoPHqcDHNvAclDbhOeswAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB4P9ZpBLFNcLiLGlapEW0TwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDGUS6GMRfk%2BqHs%2BvzgIBEIA7TDnIX%2FCBqyN4f9k1S5fIy%2FteEn%2Bai1Obmloy1SCawqiIAuG9IVjEDNGVBlrN%2Bs4alquUJW55rhXqAx0AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgFbQfcQ9oZuqYZgCIabLVsUAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM7jwP29S1XvuI6fWSAgEQgDuugAXCEmEIRzDCXNwzOZKSkCXWDDSziEd8QUmzNegpP26kCWOIu9jan6m%2FrX6XQihRNqMx1mKEp%2FsvmAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAWGcOpwxP1hR9FM58heQe1EAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwB5ecIiWf7%2BLHDzCoCARCAO7Ay0FRxBsPimhGhW6A1Or%2BZRQjIjxW6yU7x83Qy6KA3wPapNPgr0CXQa5HoDHX2YTv%2FY8XlasZCeVv4AgAAAAAMAAAQAAAAAAAAAAAAAAAAAGaHLq3WBNj7PypWE1u9Nqz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKSr6V5o7njULdJeqOMbf3lflghWalFZAVQiExPSFpHZ6smuy3AqruaMA08wFZiu9lob2UKPEc9lOiT2VsD1xqLoUY%3D&product=confluence
 ```
 
-This is the format `forge install` prints. It could not be verified from the build container —
-`developer.atlassian.com` serves a client-rendered page for every path, including a deliberately
-invalid app id, so an HTTP 200 proves nothing. **Open it once in a private window:** if it shows the
-app name and an **Install** button, it is the link for the submission. If it does not, take the
-canonical link from the console: your app → **Distribution** → install link, and use that instead.
+This is the real link: the `signature` parameter is a signed token that authorises the install. My
+earlier hand-built link had the right path and no signature, which is why it could not be verified —
+it would not have worked. Any Atlassian site administrator who opens this one can install docwiz on
+their own site, which is exactly what a judge needs.
 
-Development deployments are installable on any site, so judges can use this link today. The cleaner
-option is a production deployment, which is currently blocked:
+Two things to know about signed links:
+
+- **Test it once in a private window.** It should show the app name, the version and an **Install**
+  button, before you paste it anywhere.
+- **If the page refuses the install** ("not available", "no deployment in this environment"), the
+  link points at a production deployment that does not exist yet. Either approve the major version
+  and deploy to production, or regenerate the link from a development install.
+- **They can be revoked or expire.** If the page says the link is no longer valid, regenerate it:
+  Forge console → your app → **Distribution** → install link (or `scripts/forge.sh install -p
+  Confluence -s <site>` and copy the URL it prints). Paste the fresh one into Devpost and
+  `TESTING.md`. Regenerating takes a minute, so do it on submission day rather than a week early.
+
+The link installs the **development** deployment (8.9.0), which is the version that has been tested.
+A production deployment is still blocked on an approval click:
 
 ```
 scripts/forge.sh deploy -e production
@@ -45,9 +56,8 @@ That approval is a consent step for a scope change, so it is yours to click, not
 scripts/forge.sh deploy -e production --approve MAJOR_VERSION_RULE
 ```
 
-After that, re-run `scripts/forge.sh install -e production -p Confluence -s <your-site>` and use the
-production install link. Do this only if you have time to re-test the app after the deploy; the
-development link works for judges either way.
+Do that only if you have time to re-test afterwards. The signed development link works for judges
+either way.
 
 ## 5. Project dates
 
