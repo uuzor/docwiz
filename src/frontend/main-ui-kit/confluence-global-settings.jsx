@@ -73,6 +73,10 @@ const App = () => {
   const [dailyTokenBudget, setDailyTokenBudget] = useState('');
   const [jiraProjectKey, setJiraProjectKey] = useState('');
   const [jiraIssueType, setJiraIssueType] = useState('');
+  // Which Jira fields the admin actually touched. The save sends the whole form, so an untouched
+  // empty field used to arrive as "clear this" and wipe a working handoff whenever anything else
+  // on the screen was saved.
+  const [jiraEdited, setJiraEdited] = useState({ projectKey: false, issueType: false });
 
   const apply = useCallback((next) => {
     setSettings(next);
@@ -83,6 +87,7 @@ const App = () => {
     setDailyTokenBudget(next.stored?.dailyTokenBudget == null ? '' : String(next.stored.dailyTokenBudget));
     setJiraProjectKey(next.jira?.projectKey ?? '');
     setJiraIssueType(next.jira?.issueType ?? '');
+    setJiraEdited({ projectKey: false, issueType: false });
   }, []);
 
   const load = useCallback(
@@ -190,8 +195,8 @@ const App = () => {
       confidenceFloor,
       maxFindings,
       dailyTokenBudget,
-      jiraProjectKey,
-      jiraIssueType,
+      ...(jiraEdited.projectKey ? { jiraProjectKey } : {}),
+      ...(jiraEdited.issueType ? { jiraIssueType } : {}),
     });
 
     if (!result.saved) {
@@ -501,8 +506,13 @@ const App = () => {
         <Text>
           When a reviewer clicks Create Jira task on a finding, Docwiz creates one task as that
           reviewer and links it back. Nothing is created automatically, and Docwiz does not copy
-          Jira status or assignees back. Set the target project key and issue type; leave the key
-          empty to keep the handoff off.
+          Jira status or assignees back. Set the target project key and issue type; clear the key
+          to keep the handoff off.
+        </Text>
+        <Text size="small" color="color.text.subtle">
+          {settings.jira?.configured
+            ? `Handoff is on: project ${settings.jira.projectKey}, issue type ${settings.jira.issueType ?? settings.jira.defaultIssueType ?? 'Task'}.`
+            : 'Handoff is off. Create Jira task stays disabled on findings until a project key is saved.'}
         </Text>
         <Inline space="space.200">
           <Stack space="space.050">
@@ -514,6 +524,7 @@ const App = () => {
               isInvalid={Boolean(fieldErrors.jiraProjectKey)}
               onChange={(event) => {
                 clearFieldError('jiraProjectKey');
+                setJiraEdited((current) => ({ ...current, projectKey: true }));
                 setJiraProjectKey(event.target.value);
               }}
             />
@@ -528,6 +539,7 @@ const App = () => {
               isInvalid={Boolean(fieldErrors.jiraIssueType)}
               onChange={(event) => {
                 clearFieldError('jiraIssueType');
+                setJiraEdited((current) => ({ ...current, issueType: true }));
                 setJiraIssueType(event.target.value);
               }}
             />

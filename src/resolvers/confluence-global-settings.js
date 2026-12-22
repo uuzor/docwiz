@@ -44,6 +44,11 @@ const resolvers = {
       JSON.stringify({
         component: 'get-settings',
         listingError: settings.listingError ?? null,
+        jira: {
+          configured: settings.jira?.configured ?? false,
+          projectKey: settings.jira?.projectKey ?? null,
+          issueType: settings.jira?.issueType ?? null,
+        },
         spaces: settings.spaces.map((space) => ({
           key: space.spaceKey,
           state: space.state,
