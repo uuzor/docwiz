@@ -20,7 +20,7 @@ const RESOLVERS = [
   },
   {
     file: 'src/resolvers/confluence-dashboard.js',
-    functions: ['getSpaces', 'getDashboard', 'getFullQuote', 'verifyAnnotation', 'createJiraIssue'],
+    functions: ['getSpaces', 'getDashboard', 'startIndex', 'getFullQuote', 'verifyAnnotation', 'createJiraIssue'],
   },
 ];
 

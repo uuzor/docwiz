@@ -16,7 +16,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-import { errorMessage, reasonText } from './messages.js';
+import { errorMessage, reasonText, sameSpaceKeys } from './messages.js';
 import { pollOutcome } from './polling.js';
 
 const RUN_APPEARANCE = {
@@ -100,6 +100,10 @@ const App = () => {
   // consumer needs a moment to flip `state` to `indexing`, and the counts are only interesting
   // while the run is moving. A screen that polls a settled site forever is noise in the logs.
   const [watching, setWatching] = useState([]);
+  // The checkboxes are local until Save, so Index must read the form, not the last saved settings.
+  // Without this the button stays disabled after ticking a space, which looks like a broken app.
+  const selectionDirty =
+    !sameSpaceKeys(selected, settings?.selected ?? []) || !sameSpaceKeys(excluded, settings?.excluded ?? []);
   const indexing = (settings?.spaces ?? []).filter((space) => space.state === 'indexing').map((space) => space.spaceKey);
   const polled = [...new Set([...watching, ...indexing])];
 
@@ -167,28 +171,36 @@ const App = () => {
     setList(list.includes(spaceKey) ? list.filter((key) => key !== spaceKey) : [...list, spaceKey]);
   };
 
+  // One write path for both buttons: Save, and the implicit save an Index click needs when the
+  // selection on screen has not been accepted by the server yet.
+  const persist = async () => {
+    const result = await invoke('saveSettings', {
+      selected,
+      excluded,
+      confidenceFloor,
+      maxFindings,
+      dailyTokenBudget,
+      jiraProjectKey,
+      jiraIssueType,
+    });
+
+    if (!result.saved) {
+      setFieldErrors(result.errors ?? {});
+      return false;
+    }
+
+    setSettings((current) => (current ? { ...current, selected: result.selected ?? selected } : current));
+    return true;
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
     setNotice(null);
     setFieldErrors({});
     try {
-      const result = await invoke('saveSettings', {
-        selected,
-        excluded,
-        confidenceFloor,
-        maxFindings,
-        dailyTokenBudget,
-        jiraProjectKey,
-        jiraIssueType,
-      });
-
-      if (!result.saved) {
-        setFieldErrors(result.errors ?? {});
-        return;
-      }
-
-      setNotice(`Saved. ${result.selected.length} space(s) selected. Nothing is crawled until you press Index.`);
+      if (!(await persist())) return;
+      setNotice(`Saved. ${selected.length} space(s) selected. Nothing is crawled until you press Index.`);
       await load();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -202,13 +214,20 @@ const App = () => {
     setError(null);
     setNotice(null);
     try {
+      const needsSelection = action === 'startIndex' || action === 'startAnalysis';
+      const savedFirst = needsSelection && selectionDirty ? await persist() : false;
+      // Field errors are already on screen; queueing work the server would refuse only adds a
+      // second, less useful error message.
+      if (needsSelection && selectionDirty && !savedFirst) return;
+
       const result = await invoke(action, { spaceKey });
+      const prefix = savedFirst ? 'Selection saved. ' : '';
       if (action === 'startIndex') {
         if (result.queued) setWatching((current) => [...new Set([...current, spaceKey])]);
         setNotice(
           result.queued
-            ? `Indexing ${spaceKey} started. This page refreshes while it runs.`
-            : `Not started: ${reasonText(result.reason)}.`,
+            ? `${prefix}Indexing ${spaceKey} started. This page refreshes while it runs.`
+            : `${prefix}Not started: ${reasonText(result.reason)}.`,
         );
       } else if (action === 'startAnalysis') {
         if (result.queued) {
@@ -217,10 +236,10 @@ const App = () => {
             ? ` ${result.skippedBudget} page(s) were left for later because of the daily token budget.`
             : '';
           setNotice(
-            `Queued ${result.count} page(s) in ${spaceKey} for analysis. Refresh in a moment to see findings.${already}${skipped}`,
+            `${prefix}Queued ${result.count} page(s) in ${spaceKey} for analysis. Refresh in a moment to see findings.${already}${skipped}`,
           );
         } else {
-          setNotice(`No analysis queued: ${reasonText(result.reason)}.`);
+          setNotice(`${prefix}No analysis queued: ${reasonText(result.reason)}.`);
         }
       } else {
         setNotice(result.stopped ? `Stopping ${spaceKey} at the next checkpoint.` : `Not stopped: ${reasonText(result.reason)}.`);
@@ -253,7 +272,8 @@ const App = () => {
     <Stack space="space.200">
       <Heading as="h2">Docwiz</Heading>
       <Text>
-        Pick the spaces Docwiz should read. Nothing is indexed until you save and press Index.
+        Pick the spaces Docwiz should read. Nothing is indexed until you press Index, and pressing it
+        saves the selection for you.
         Indexing costs no model credits; press Analyze to queue model analysis for pages that are
         not yet analyzed or changed since their last analysis. Analysis is capped by the daily
         budget below.
@@ -308,13 +328,15 @@ const App = () => {
         rows={settings.spaces.map((space) => {
           const runState = space.state === 'indexing' ? 'indexing' : space.stopRequested ? 'stopping' : space.lastRunState;
           // Work buttons follow the saved selection/exclusion: changing a checkbox without pressing
-          // Save must not pretend the server has accepted that choice.
-          const savedSelected = (settings.selected ?? []).includes(space.spaceKey);
-          const savedExcluded = (settings.excluded ?? []).some(
+          // Work is enabled by the form, not by the saved settings: the click saves the selection
+          // first, so a ticked checkbox is enough. Exclusion still wins.
+          const pendingSelected = selected.some(
             (key) => String(key).toLowerCase() === String(space.spaceKey).toLowerCase(),
           );
-          const selectedForWork = savedSelected && !savedExcluded;
-          const workDisabled = busySpace !== null || !selectedForWork;
+          const pendingExcluded = excluded.some(
+            (key) => String(key).toLowerCase() === String(space.spaceKey).toLowerCase(),
+          );
+          const workDisabled = busySpace !== null || !pendingSelected || pendingExcluded;
           const run = runState ? (
             <Lozenge appearance={RUN_APPEARANCE[runState] ?? 'default'}>{runState}</Lozenge>
           ) : (

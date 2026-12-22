@@ -41,7 +41,7 @@ export const EmptyViews = ({ data, counts, coverage, filtersActive, onRefresh, o
     return (
       <EmptyState
         header="Nothing has been analyzed in this space yet"
-        description="Start a crawl from Docwiz settings, then choose Analyze there to analyze the indexed pages. The dashboard fills in as pages are analyzed."
+        description="Press Index space above to crawl this space, then choose Analyze in Docwiz settings to analyze the indexed pages. The dashboard fills in as pages are analyzed."
       />
     );
   }

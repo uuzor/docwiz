@@ -1,4 +1,10 @@
-import { EXCLUDED_SPACES_KEY, isSpaceExcluded, parseExcludedSpaces } from '../corpus.js';
+import {
+  EXCLUDED_SPACES_KEY,
+  INDEX_SPACES_KEY,
+  isSpaceExcluded,
+  parseExcludedSpaces,
+  parseIndexedSpaces,
+} from '../corpus.js';
 import { searchFindings } from './search-findings.js';
 
 /** Rows the dashboard table asks for. The repository caps candidates at MAX_SEARCH_LIMIT anyway. */
@@ -54,8 +60,13 @@ export async function spaceDashboard({
   }
 
   const excluded = parseExcludedSpaces(await configRepository.get(EXCLUDED_SPACES_KEY));
+  // Whether the space is in the corpus, so the dashboard can offer to index it without asking the
+  // settings screen first. Raw membership: exclusion is reported separately and wins in the UI.
+  const selected = parseIndexedSpaces(await configRepository.get(INDEX_SPACES_KEY)).some(
+    (candidate) => candidate.toLowerCase() === key.toLowerCase(),
+  );
   if (isSpaceExcluded(key, excluded)) {
-    return emptyDashboard({ spaceKey: key, excluded: true, now });
+    return { ...emptyDashboard({ spaceKey: key, excluded: true, now }), selected };
   }
 
   const scan = await scanReadableDocuments({ spaceKey: key, documentRepository, canReadDocument });
@@ -93,6 +104,7 @@ export async function spaceDashboard({
   return {
     spaceKey: key,
     excluded: false,
+    selected,
     generatedAt: now.toISOString(),
     coverage,
     coveragePartial: scan.partial,
