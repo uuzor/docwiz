@@ -51,5 +51,18 @@ export async function handler(event) {
     }),
   );
 
+  // A count is not a diagnosis. The two pages that failed here could not be identified from
+  // "2 page(s) failed" and the next run skipped them, so each failure names its page and reason.
+  for (const failure of result.failures ?? []) {
+    console.error(
+      JSON.stringify({
+        component: 'crawl-page-failed',
+        spaceKey,
+        documentId: failure.documentId,
+        error: failure.error,
+      }),
+    );
+  }
+
   return result;
 }
