@@ -12,19 +12,20 @@ import {
   sensitivityLabel,
 } from '../messages.js';
 import { SORTS, sortFindings } from './findings.js';
-import { pageUrl, short } from './format.js';
+import { dueLabel, moneyLabel, pageUrl, short } from './format.js';
 
 // Rebalanced when "Why it matters" and "Edited by" replaced the verifier, confidence and date
 // cells: those three live in the details modal now, where they have room to be read.
 const COLUMN = Object.freeze({
-  priority: 8,
-  category: 9,
-  page: 18,
-  why: 24,
-  author: 11,
-  status: 12,
-  sensitivity: 8,
-  details: 10,
+  priority: 7,
+  category: 8,
+  page: 15,
+  exposure: 13,
+  why: 22,
+  author: 10,
+  status: 10,
+  sensitivity: 7,
+  details: 8,
 });
 
 /** The findings table: one row per finding, one line per cell, the whole sentence in the modal. */
@@ -54,6 +55,7 @@ export const FindingsTable = ({ findings, spaceKey, siteUrl, sort, onSortChange,
           { key: 'priority', content: 'Priority', width: COLUMN.priority },
           { key: 'category', content: 'Category', width: COLUMN.category },
           { key: 'page', content: 'Page', width: COLUMN.page },
+          { key: 'exposure', content: 'Amount · date', width: COLUMN.exposure },
           { key: 'why', content: 'Why it matters', width: COLUMN.why },
           { key: 'author', content: 'Edited by', width: COLUMN.author },
           { key: 'status', content: 'Status', width: COLUMN.status },
@@ -83,6 +85,24 @@ export const FindingsTable = ({ findings, spaceKey, siteUrl, sort, onSortChange,
                 </LinkButton>
               ) : (
                 <Text>{finding.documentTitle ?? 'Untitled page'}</Text>
+              ),
+            },
+            {
+              // Money and date first: a finance reader decides from these two, and a category
+              // label cannot tell them whether to stop reading.
+              key: 'exposure',
+              content: (
+                <Stack space="space.050">
+                  <Text weight="medium">{moneyLabel(finding.exposure?.money) ?? '—'}</Text>
+                  {dueLabel(finding.exposure?.due) ? (
+                    <Text
+                      size="small"
+                      color={finding.exposure?.due?.overdue ? 'color.text.danger' : 'color.text.subtle'}
+                    >
+                      {dueLabel(finding.exposure?.due)}
+                    </Text>
+                  ) : null}
+                </Stack>
               ),
             },
             {

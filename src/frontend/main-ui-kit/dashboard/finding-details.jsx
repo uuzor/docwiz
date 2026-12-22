@@ -38,7 +38,7 @@ import {
   reasonText,
   statusLabel,
 } from '../messages.js';
-import { day, percent } from './format.js';
+import { day, dueLabel, moneyLabel, percent } from './format.js';
 
 /**
  * One finding, answering the questions a reviewer asks in order: what it is, why it matters, what
@@ -182,6 +182,28 @@ export const FindingDetails = ({ finding, href, siteUrl, jira, onClose, onVerdic
               </Text>
             ) : null}
           </Stack>
+
+          {moneyLabel(finding.exposure?.money) || dueLabel(finding.exposure?.due) ? (
+            <Stack space="space.050">
+              <Text weight="medium">What it costs and when</Text>
+              <Inline space="space.100" alignBlock="center" shouldWrap>
+                {moneyLabel(finding.exposure?.money) ? (
+                  <Text weight="medium">{moneyLabel(finding.exposure.money)}</Text>
+                ) : null}
+                {dueLabel(finding.exposure?.due) ? (
+                  <Text
+                    weight="medium"
+                    color={finding.exposure?.due?.overdue ? 'color.text.danger' : undefined}
+                  >
+                    {dueLabel(finding.exposure.due)}
+                  </Text>
+                ) : null}
+              </Inline>
+              <Text size="small" color="color.text.subtle">
+                Read from the quote itself, not from the model&apos;s reading of it.
+              </Text>
+            </Stack>
+          ) : null}
 
           <Stack space="space.050">
             <Text weight="medium">Why it matters</Text>

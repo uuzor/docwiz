@@ -28,7 +28,9 @@ const MONTH_INDEX = Object.fromEntries(MONTHS.map((name, index) => [name, index 
 const PATTERNS = [
   {
     kind: 'money',
-    pattern: /(?:[$£€]\s?)(\d[\d,]*(?:\.\d+)?)\s?(k|m|bn)?\b/gi,
+    // "billion" is spelled out in filings far more often than "bn", so the words are part of the
+    // pattern; without them "$2.7 billion" was recorded as 2.7.
+    pattern: /(?:[$£€]\s?)(\d[\d,]*(?:\.\d+)?)\s?(trillion|billion|million|thousand|bn|mn|k|m|b)?\b/gi,
     value: (match) => ({
       currency: { $: 'USD', '£': 'GBP', '€': 'EUR' }[match[0].trim()[0]] ?? null,
       amount: scale(Number(match[1].replace(/,/g, '')), match[2]),
@@ -53,6 +55,12 @@ const PATTERNS = [
     kind: 'date',
     pattern: /\b(\d{4})-(\d{2})-(\d{2})\b/g,
     value: (match) => ({ iso: isoDate(Number(match[1]), Number(match[2]), Number(match[3])) }),
+  },
+  {
+    // "in April 2024", "expires March 2027": filings name a month far more often than a day.
+    kind: 'month',
+    pattern: /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/gi,
+    value: (match) => ({ year: Number(match[2]), month: MONTH_INDEX[match[1].toLowerCase()] }),
   },
   {
     kind: 'quarter',
@@ -85,7 +93,7 @@ export function extractEntities(text) {
   // One entity per span: "12 January 2027" also matches the bare-date pattern in some orderings,
   // and a duplicate offset is a duplicate fact.
   const seen = new Set();
-  return found
+  const unique = found
     .sort((left, right) => left.start - right.start || right.end - left.end)
     .filter((entity) => {
       const key = `${entity.start}:${entity.end}:${entity.kind}`;
@@ -93,6 +101,14 @@ export function extractEntities(text) {
       seen.add(key);
       return true;
     });
+
+  // A month inside a full date is the same fact at lower precision, not a second one.
+  const dates = unique.filter((entity) => entity.kind === 'date');
+  return unique.filter(
+    (entity) =>
+      entity.kind !== 'month' ||
+      !dates.some((date) => entity.start >= date.start && entity.end <= date.end),
+  );
 }
 
 export function summariseEntities(entities) {
@@ -101,8 +117,20 @@ export function summariseEntities(entities) {
   return counts;
 }
 
+const SCALE = {
+  k: 1_000,
+  thousand: 1_000,
+  m: 1_000_000,
+  mn: 1_000_000,
+  million: 1_000_000,
+  b: 1_000_000_000,
+  bn: 1_000_000_000,
+  billion: 1_000_000_000,
+  trillion: 1_000_000_000_000,
+};
+
 function scale(amount, suffix) {
-  const factor = { k: 1_000, m: 1_000_000, bn: 1_000_000_000 }[(suffix ?? '').toLowerCase()];
+  const factor = SCALE[(suffix ?? '').toLowerCase()];
   return factor ? amount * factor : amount;
 }
 

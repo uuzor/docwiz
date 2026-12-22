@@ -5,6 +5,7 @@ import {
   parseExcludedSpaces,
   parseIndexedSpaces,
 } from '../corpus.js';
+import { readExposure } from '../exposure.js';
 import { searchFindings } from './search-findings.js';
 
 /** Rows the dashboard table asks for. The repository caps candidates at MAX_SEARCH_LIMIT anyway. */
@@ -119,6 +120,9 @@ export async function spaceDashboard({
     findings: findings.findings.map((finding) => ({
       ...finding,
       pageCurrentVersion: currentVersionByDocument.get(finding.documentId) ?? null,
+      // The money and the date in the quote, read deterministically. The reader decides whether a
+      // finding is urgent from these, not from a label the model chose.
+      exposure: readExposure(finding.quoteExcerpt, { now, category: finding.category }),
     })),
     findingCount: findings.count,
     drift,
