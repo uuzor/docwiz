@@ -1065,6 +1065,7 @@ MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 0 warnings.
 | D9 | **No Teamwork Graph scopes until owner resolution ships** | Graph scopes return empty data when missing, which would make a half-feature look broken |
 | D10 | **Block text at rest is stored** | It stays in the tenant, is never egressed, and makes similarity and drift cheap; the privacy policy must say so |
 | D11 | **Strict evaluation is the published number** | Category-boundary disagreements are counted twice; the claim-level number is reported beside it |
+| D12 | **No comment scopes in v1** | Comments are a second source with different trust properties — they cannot be anchored to the page's own commitments — and a new scope is a major version with a re-consent on every install. The page's own open questions already cover the "unresolved" case |
 
 ## 8.4 Designed, not shipped
 
@@ -1081,6 +1082,13 @@ before it ships.
   an empty result looks like a bug, so it ships with owner resolution or not at all.
 - **Attachment ingestion.** `.docx` (including tracked changes) and text-layer PDFs, with
   `anchor_type` per source. Costs one scope, one `AttachmentSource` and one parser branch (§5.2).
+- **Comment ingestion.** "Unresolved threads on this page" is a real request and a real gap: our
+  `question` findings cover what the page asks and does not answer, not what people said underneath
+  it. What would have to be true first: `read:comment:confluence` is a new scope, so it is a major
+  version with an admin re-consent on every install; comments are other people's words with their
+  own authors, so they need a retention decision and a privacy statement that names them; and each
+  comment claim would have to be quoted and attributed like a finding, not summarised, or the trust
+  model that makes the rest of the app defensible would stop applying to it. Decision D12.
 - **A time-based retention sweep.** Decision D7 bounds retention by version count today (last
   three). A 90-day sweep over snapshots and quotes is designed; it needs a schedule slot and a
   privacy statement that matches it.
