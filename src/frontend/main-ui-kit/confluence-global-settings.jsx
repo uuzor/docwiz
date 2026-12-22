@@ -16,7 +16,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-import { errorMessage, reasonText, sameSpaceKeys } from './messages.js';
+import { errorMessage, reasonText } from './messages.js';
 import { pollOutcome } from './polling.js';
 
 const RUN_APPEARANCE = {
@@ -61,6 +61,9 @@ const App = () => {
   const [notice, setNotice] = useState(null);
   const [saving, setSaving] = useState(false);
   const [busySpace, setBusySpace] = useState(null);
+  // Which action is in flight for that space. Without it a Stop relabels the Index button
+  // "Starting…", which reads as though the two buttons did the same thing.
+  const [busyAction, setBusyAction] = useState(null);
   // The form is local until Save: a checkbox that wrote on click would index a space before the
   // admin had a chance to look at the rest of the screen.
   const [selected, setSelected] = useState([]);
@@ -101,10 +104,6 @@ const App = () => {
   // consumer needs a moment to flip `state` to `indexing`, and the counts are only interesting
   // while the run is moving. A screen that polls a settled site forever is noise in the logs.
   const [watching, setWatching] = useState([]);
-  // The checkboxes are local until Save, so Index must read the form, not the last saved settings.
-  // Without this the button stays disabled after ticking a space, which looks like a broken app.
-  const selectionDirty =
-    !sameSpaceKeys(selected, settings?.selected ?? []) || !sameSpaceKeys(excluded, settings?.excluded ?? []);
   const indexing = (settings?.spaces ?? []).filter((space) => space.state === 'indexing').map((space) => space.spaceKey);
   const polled = [...new Set([...watching, ...indexing])];
 
@@ -159,7 +158,13 @@ const App = () => {
       return next;
     });
 
-  const toggle = (list, setList, spaceKey) => {
+  // Confluence space keys are compared case-insensitively everywhere else in the app, so the
+  // checkboxes must be too: a saved `SOLENYM` against a listed `solenym` otherwise renders as an
+  // unticked box over a selected space, which is how the buttons ended up looking dead.
+  const hasSpace = (list, spaceKey) =>
+    (list ?? []).some((key) => String(key).toLowerCase() === String(spaceKey).toLowerCase());
+
+  const toggle = (setList, spaceKey) => {
     // A selection/exclusion conflict is reported against one of these fields; either checkbox
     // changing can resolve or alter it, so both messages clear together.
     setFieldErrors((current) => {
@@ -169,7 +174,11 @@ const App = () => {
       delete next.excluded;
       return next;
     });
-    setList(list.includes(spaceKey) ? list.filter((key) => key !== spaceKey) : [...list, spaceKey]);
+    setList((current) =>
+      hasSpace(current, spaceKey)
+        ? current.filter((key) => String(key).toLowerCase() !== String(spaceKey).toLowerCase())
+        : [...current, spaceKey],
+    );
   };
 
   // One write path for both buttons: Save, and the implicit save an Index click needs when the
@@ -212,23 +221,20 @@ const App = () => {
 
   const control = async (action, spaceKey) => {
     setBusySpace(spaceKey);
+    setBusyAction(action);
     setError(null);
     setNotice(null);
     try {
-      const needsSelection = action === 'startIndex' || action === 'startAnalysis';
-      const savedFirst = needsSelection && selectionDirty ? await persist() : false;
-      // Field errors are already on screen; queueing work the server would refuse only adds a
-      // second, less useful error message.
-      if (needsSelection && selectionDirty && !savedFirst) return;
-
+      // The row's buttons name a space, so they need no form state: the server enrols the space on
+      // an explicit Index and answers with a reason for anything it will not do. Nothing here can
+      // fail because an unrelated field on the page is invalid.
       const result = await invoke(action, { spaceKey });
-      const prefix = savedFirst ? 'Selection saved. ' : '';
       if (action === 'startIndex') {
         if (result.queued) setWatching((current) => [...new Set([...current, spaceKey])]);
         setNotice(
           result.queued
-            ? `${prefix}Indexing ${spaceKey} started. This page refreshes while it runs.`
-            : `${prefix}Not started: ${reasonText(result.reason)}.`,
+            ? `Indexing ${spaceKey} started${result.enrolled ? ', and the space was added to the corpus' : ''}. This page refreshes while it runs.`
+            : `Not started: ${reasonText(result.reason)}.`,
         );
       } else if (action === 'startAnalysis') {
         if (result.queued) {
@@ -237,10 +243,10 @@ const App = () => {
             ? ` ${result.skippedBudget} page(s) were left for later because of the daily token budget.`
             : '';
           setNotice(
-            `${prefix}Queued ${result.count} page(s) in ${spaceKey} for analysis. Refresh in a moment to see findings.${already}${skipped}`,
+            `Queued ${result.count} page(s) in ${spaceKey} for analysis. Refresh in a moment to see findings.${already}${skipped}`,
           );
         } else {
-          setNotice(`${prefix}No analysis queued: ${reasonText(result.reason)}.`);
+          setNotice(`No analysis queued: ${reasonText(result.reason)}.`);
         }
       } else {
         setNotice(result.stopped ? `Stopping ${spaceKey} at the next checkpoint.` : `Not stopped: ${reasonText(result.reason)}.`);
@@ -334,16 +340,6 @@ const App = () => {
             : space.stopRequested
               ? 'stopping'
               : space.lastRunState;
-          // Work buttons follow the saved selection/exclusion: changing a checkbox without pressing
-          // Work is enabled by the form, not by the saved settings: the click saves the selection
-          // first, so a ticked checkbox is enough. Exclusion still wins.
-          const pendingSelected = selected.some(
-            (key) => String(key).toLowerCase() === String(space.spaceKey).toLowerCase(),
-          );
-          const pendingExcluded = excluded.some(
-            (key) => String(key).toLowerCase() === String(space.spaceKey).toLowerCase(),
-          );
-          const workDisabled = busySpace !== null || !pendingSelected || pendingExcluded;
           const lozenge = runState ? (
             <Lozenge appearance={RUN_APPEARANCE[runState] ?? 'default'}>{runState}</Lozenge>
           ) : null;
@@ -386,8 +382,8 @@ const App = () => {
                 content: (
                   <Checkbox
                     label={`${space.spaceKey} index`}
-                    isChecked={selected.includes(space.spaceKey)}
-                    onChange={() => toggle(selected, setSelected, space.spaceKey)}
+                    isChecked={hasSpace(selected, space.spaceKey)}
+                    onChange={() => toggle(setSelected, space.spaceKey)}
                   />
                 ),
               },
@@ -396,8 +392,8 @@ const App = () => {
                 content: (
                   <Checkbox
                     label={`${space.spaceKey} exclude`}
-                    isChecked={excluded.includes(space.spaceKey)}
-                    onChange={() => toggle(excluded, setExcluded, space.spaceKey)}
+                    isChecked={hasSpace(excluded, space.spaceKey)}
+                    onChange={() => toggle(setExcluded, space.spaceKey)}
                   />
                 ),
               },
@@ -408,18 +404,18 @@ const App = () => {
                     <Button
                       appearance="primary"
                       spacing="compact"
-                      isDisabled={workDisabled || (space.state === 'indexing' && !space.stalled)}
+                      isDisabled={busySpace !== null}
                       onClick={() => control('startIndex', space.spaceKey)}
                     >
-                      {busySpace === space.spaceKey ? 'Starting…' : 'Index'}
+                      {busyAction === 'startIndex' && busySpace === space.spaceKey ? 'Starting…' : 'Index'}
                     </Button>
                     <Button
                       appearance="default"
                       spacing="compact"
-                      isDisabled={workDisabled || (space.state === 'indexing' && !space.stalled)}
+                      isDisabled={busySpace !== null}
                       onClick={() => control('startAnalysis', space.spaceKey)}
                     >
-                      Analyze
+                      {busyAction === 'startAnalysis' && busySpace === space.spaceKey ? 'Starting…' : 'Analyze'}
                     </Button>
                     <Button
                       appearance="subtle"
@@ -427,7 +423,7 @@ const App = () => {
                       isDisabled={busySpace !== null || space.stopRequested}
                       onClick={() => control('stopIndex', space.spaceKey)}
                     >
-                      Stop
+                      {busyAction === 'stopIndex' && busySpace === space.spaceKey ? 'Stopping…' : 'Stop'}
                     </Button>
                   </Inline>
                 ),

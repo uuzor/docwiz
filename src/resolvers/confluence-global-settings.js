@@ -27,23 +27,47 @@ const deps = () => ({
 });
 
 export const handler = makeResolver({
-  getSettings: async () =>
-    readSettings({
+  getSettings: async () => {
+    const settings = await readSettings({
       ...deps(),
       // The listing is the only Confluence call on this screen. It is allowed to fail: the
       // configured spaces still render, with the failure reported, so caps and exclusions stay
       // editable when the app cannot read the site.
       spaceSource: new ConfluenceSource(),
-    }),
+    });
+
+    // One line per load: what the screen was told about each row. When a button misbehaves, this
+    // is the difference between reading the state and guessing at it.
+    console.log(
+      JSON.stringify({
+        component: 'get-settings',
+        listingError: settings.listingError ?? null,
+        spaces: settings.spaces.map((space) => ({
+          key: space.spaceKey,
+          state: space.state,
+          stalled: space.stalled,
+          selected: space.selected,
+          excluded: space.excluded,
+          stopRequested: space.stopRequested,
+        })),
+      }),
+    );
+
+    return settings;
+  },
 
   saveSettings: async (request) => saveSettings({ ...deps(), input: request?.payload ?? {} }),
 
-  startIndex: async (request) =>
-    startIndex({
+  startIndex: async (request) => {
+    const result = await startIndex({
       ...deps(),
       spaceKey: request?.payload?.spaceKey ? String(request.payload.spaceKey) : null,
       queue: new Queue({ key: 'crawl' }),
-    }),
+    });
+
+    console.log(JSON.stringify({ component: 'start-index', ...result }));
+    return result;
+  },
 
   // One-click model analysis for indexed pages that are unanalyzed or stale. Explicit admin
   // action (costs model credits), budget-aware and deduped per document version.

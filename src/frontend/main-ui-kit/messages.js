@@ -117,19 +117,6 @@ const REASON_TEXT = Object.freeze({
   unknown: 'an unknown error occurred',
 });
 
-/**
- * Whether two space-key lists name the same spaces, ignoring case and order. The settings screen
- * compares the form against what the server last accepted to decide whether a click on Index has
- * to save first.
- */
-export function sameSpaceKeys(left = [], right = []) {
-  const normalise = (list) =>
-    [...new Set((list ?? []).map((key) => String(key).toLowerCase()))].sort();
-  const a = normalise(left);
-  const b = normalise(right);
-  return a.length === b.length && a.every((key, index) => key === b[index]);
-}
-
 /** Turns a snake_case reason code into readable copy; never shows raw codes to users. */
 export function reasonText(reason) {
   if (!reason) return 'an unknown error occurred';

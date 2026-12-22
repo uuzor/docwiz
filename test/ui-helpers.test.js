@@ -19,7 +19,6 @@ import {
   isAwaitingReview,
   priorityLabel,
   reasonText,
-  sameSpaceKeys,
   statusLabel,
   verificationSummary,
 } from '../src/frontend/main-ui-kit/messages.js';
@@ -190,11 +189,3 @@ test('the verdict line pluralises re-verification and ignores unknown statuses',
   );
 });
 
-test('sameSpaceKeys compares the form against the saved selection case- and order-insensitively', () => {
-  assert.equal(sameSpaceKeys(['SOLENYM', 'ENG'], ['eng', 'solenym']), true);
-  assert.equal(sameSpaceKeys([], []), true);
-  assert.equal(sameSpaceKeys(undefined, null), true, 'missing lists are the same empty selection');
-  assert.equal(sameSpaceKeys(['solenym'], []), false);
-  assert.equal(sameSpaceKeys(['solenym'], ['solenym', 'eng']), false);
-  assert.equal(sameSpaceKeys(['solenym', 'solenym'], ['solenym']), true, 'duplicates are one space');
-});
