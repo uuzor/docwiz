@@ -168,6 +168,82 @@ test('a crawl is refused for an excluded space, an unselected space, or one alre
   );
 });
 
+test('a dead run does not block the next crawl', async () => {
+  // The consumer was killed mid-run (deploy, timeout): the row still says running, but nothing has
+  // touched it for longer than a live crawl ever would. Refusing here wedged the space forever.
+  const stale = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
+  stale.spaceRepository.get = async () => ({
+    spaceKey: 'solenym',
+    lastRunState: 'running',
+    state: 'indexing',
+    updatedAt: new Date(NOW.getTime() - 40 * 60 * 1000),
+  });
+
+  const result = await startIndex({ ...stale, spaceKey: 'solenym', now: NOW });
+
+  assert.equal(result.queued, true, 'a run older than the stale window may be replaced');
+  assert.equal(stale.queue.pushed.length, 1);
+});
+
+test('a live run is still refused', async () => {
+  const live = harness({ config: { 'index.spaces': JSON.stringify(['solenym']) } });
+  live.spaceRepository.get = async () => ({
+    spaceKey: 'solenym',
+    lastRunState: 'running',
+    state: 'indexing',
+    updatedAt: new Date(NOW.getTime() - 60 * 1000),
+  });
+
+  assert.deepEqual(await startIndex({ ...live, spaceKey: 'solenym', now: NOW }), {
+    queued: false,
+    reason: 'already_running',
+  });
+  assert.deepEqual(live.queue.pushed, []);
+});
+
+test('the screen tells a stalled run apart from a live one', async () => {
+  const h = harness({
+    spaces: [{ spaceId: '4063244', spaceKey: 'solenym', name: 'Solenym', type: 'global' }],
+    config: { 'index.spaces': JSON.stringify(['solenym']) },
+    state: {
+      spaceKey: 'solenym',
+      spaceId: '4063244',
+      source: 'confluence',
+      state: 'indexing',
+      cursorDocumentId: 'token',
+      documentsIndexed: 3,
+      lastRunState: 'running',
+      updatedAt: new Date(NOW.getTime() - 45 * 60 * 1000),
+    },
+  });
+
+  const settings = await readSettings({ ...h, now: NOW });
+
+  assert.equal(settings.spaces[0].state, 'indexing');
+  assert.equal(settings.spaces[0].stalled, true, 'no progress inside the window means the run is dead');
+});
+
+test('a run that is still updating is not called stalled', async () => {
+  const h = harness({
+    spaces: [{ spaceId: '4063244', spaceKey: 'solenym', name: 'Solenym', type: 'global' }],
+    config: { 'index.spaces': JSON.stringify(['solenym']) },
+    state: {
+      spaceKey: 'solenym',
+      spaceId: '4063244',
+      source: 'confluence',
+      state: 'indexing',
+      cursorDocumentId: 'token',
+      documentsIndexed: 3,
+      lastRunState: 'running',
+      updatedAt: new Date(NOW.getTime() - 60 * 1000),
+    },
+  });
+
+  const settings = await readSettings({ ...h, now: NOW });
+
+  assert.equal(settings.spaces[0].stalled, false);
+});
+
 test('stopping writes the flag the crawl checks between pages', async () => {
   const h = harness();
 
