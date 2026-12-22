@@ -13,7 +13,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-import { errorMessage } from './messages.js';
+import { errorMessage, reasonText } from './messages.js';
 import { AttentionTable } from './dashboard/attention-table.jsx';
 import { DigestPanel } from './dashboard/digest-panel.jsx';
 import { DriftTable } from './dashboard/drift-table.jsx';
@@ -38,7 +38,8 @@ import { attentionView } from './priority-view.js';
  * Every row, number and coverage statistic here is filtered by the reader's Confluence
  * permissions: the use case resolves readable documents first and aggregates only over them. The
  * only mutations are explicit reviewer actions inside the Inspect modal: a verdict (append-only)
- * and an optional one-way Jira handoff. Crawling and corpus analysis live on the settings screen.
+ * and an optional one-way Jira handoff. Indexing is offered here as well, because it costs
+ * Confluence requests rather than model credits; the paid Analyze stays on the settings screen.
  */
 const App = () => {
   const context = useProductContext();
@@ -51,6 +52,8 @@ const App = () => {
   const [sort, setSort] = useState('worst');
   const [showAllFindings, setShowAllFindings] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [listingError, setListingError] = useState(null);
@@ -87,6 +90,36 @@ const App = () => {
       setLoading(false);
     }
   }, [spaceKey, filters.priority, filters.category, filters.status]);
+
+  // Indexing is the one work trigger that does not spend model credits, which is why it lives
+  // here next to Refresh: a reader who can see the dashboard can re-crawl the space they are
+  // looking at. Analyze stays on the settings screen.
+  const handleIndex = async () => {
+    if (!spaceKey) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await invoke('startIndex', { spaceKey });
+      if (result?.queued) {
+        setNotice({
+          appearance: 'success',
+          title: 'Indexing started',
+          text: `${spaceKey} is queued. The counts below move as pages are stored; press Refresh in a moment.`,
+        });
+        await loadDashboard();
+      } else {
+        setNotice({
+          appearance: 'warning',
+          title: 'Nothing was queued',
+          text: `${reasonText(result?.reason)}.`,
+        });
+      }
+    } catch (cause) {
+      setNotice({ appearance: 'error', title: 'Could not start indexing', text: errorMessage(cause) });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleVerdict = async (finding, status) => {
     const result = await invoke('verifyAnnotation', { annotationId: finding.id, status });
@@ -164,12 +197,33 @@ const App = () => {
           onChange={(option) => {
             setSpaceKey(option?.value ?? null);
             setShowAllFindings(false);
+            setNotice(null);
           }}
         />
         <Button appearance="default" onClick={refresh} isDisabled={loading}>
           Refresh
         </Button>
+        <Button
+          appearance="primary"
+          onClick={handleIndex}
+          isDisabled={!data || !data.selected || data.excluded || busy || loading}
+        >
+          {busy ? 'Starting…' : 'Index space'}
+        </Button>
       </Inline>
+
+      {data && !data.excluded && !data.selected ? (
+        <Text size="small" color="color.text.subtle">
+          {data.spaceKey} is not in the Docwiz corpus yet, so there is nothing to index. Add it in Docwiz
+          settings, then index it from here.
+        </Text>
+      ) : null}
+
+      {notice ? (
+        <SectionMessage appearance={notice.appearance} title={notice.title}>
+          <Text>{notice.text}</Text>
+        </SectionMessage>
+      ) : null}
 
       {error ? (
         <SectionMessage appearance="error" title="That did not load">

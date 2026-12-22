@@ -1,8 +1,9 @@
+import { Queue } from '@forge/events';
 import { makeResolver } from '@forge/resolver';
 
 import { readJiraSettings } from '../core/jira-settings.js';
 import { VERDICT_STATUSES } from '../core/taxonomy.js';
-import { readSettings } from '../core/use-cases/admin-settings.js';
+import { readSettings, startIndex } from '../core/use-cases/admin-settings.js';
 import { digestFromDashboard } from '../core/use-cases/attention-digest.js';
 import { createJiraIssue as createJiraIssueUseCase } from '../core/use-cases/create-jira-issue.js';
 import { readFullQuote } from '../core/use-cases/read-full-quote.js';
@@ -80,6 +81,19 @@ export const handler = makeResolver({
       },
     };
   },
+
+  // Indexing from the dashboard: the same use case the settings screen calls, so the crawl it
+  // queues is identical. Deliberately the only work trigger here — indexing costs Confluence
+  // requests, not model credits, so it is safe to offer next to Refresh. Analyze stays on the
+  // settings screen, where an admin is spending money on purpose.
+  startIndex: async (request) =>
+    withSchemaRetry(() =>
+      startIndex({
+        ...deps(),
+        spaceKey: text(request?.payload?.spaceKey),
+        queue: new Queue({ key: 'crawl' }),
+      }),
+    ),
 
   // On-demand full quote for the dashboard's Inspect modal: one re-read of the page body per
   // opened finding, never on dashboard load (same contract as the macro's getFullQuote).

@@ -172,6 +172,42 @@ test('an excluded space answers empty and says why', async () => {
   assert.equal(dashboard.empty, true);
 });
 
+test('the payload says whether the space is in the corpus, so the dashboard can offer Index', async () => {
+  const h = await harness({
+    documents: [doc()],
+    annotations: [finding({})],
+    config: { 'index.spaces': JSON.stringify(['Solenym']) },
+  });
+
+  const dashboard = await spaceDashboard({ spaceKey: 'solenym', ...deps(h) });
+
+  assert.equal(dashboard.selected, true, 'membership is case-insensitive');
+});
+
+test('a space that was never selected reports selected: false', async () => {
+  const h = await harness({ documents: [doc()], annotations: [finding({})] });
+
+  const dashboard = await spaceDashboard({ spaceKey: 'solenym', ...deps(h) });
+
+  assert.equal(dashboard.selected, false);
+});
+
+test('an excluded space still reports whether it is selected', async () => {
+  const h = await harness({
+    documents: [doc()],
+    annotations: [finding({})],
+    config: {
+      excluded_spaces: JSON.stringify(['solenym']),
+      'index.spaces': JSON.stringify(['solenym']),
+    },
+  });
+
+  const dashboard = await spaceDashboard({ spaceKey: 'solenym', ...deps(h) });
+
+  assert.equal(dashboard.excluded, true);
+  assert.equal(dashboard.selected, true, 'exclusion is reported separately and wins in the UI');
+});
+
 test('documents the reader cannot open are dropped from the rollup', async () => {
   const h = await harness({
     documents: [doc(), doc({ documentId: 'doc2', title: 'Private page' })],
