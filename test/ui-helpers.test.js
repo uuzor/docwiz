@@ -20,6 +20,7 @@ import {
   priorityLabel,
   reasonText,
   statusLabel,
+  verificationSummary,
 } from '../src/frontend/main-ui-kit/messages.js';
 import { pollOutcome } from '../src/frontend/main-ui-kit/polling.js';
 
@@ -156,4 +157,34 @@ test('reason codes become prose and errors become messages', () => {
   assert.equal(errorMessage(new Error('boom')), 'boom');
   assert.equal(errorMessage('plain text'), 'plain text');
   assert.equal(errorMessage(null), 'unknown error');
+});
+
+test('the verdict line counts what has a verdict, in a fixed order', () => {
+  const line = verificationSummary([
+    { status: 'rejected' },
+    { status: 'verified' },
+    { status: 'needs_reverification' },
+    { status: 'verified' },
+    { status: 'inferred' },
+    { status: 'needs_verification' },
+  ]);
+
+  assert.equal(line, '2 verified · 1 needs re-verification · 1 rejected');
+});
+
+test('a page nobody has checked gets no verdict line, not "0 verified"', () => {
+  assert.equal(verificationSummary([{ status: 'inferred' }, { status: 'needs_verification' }]), null);
+  assert.equal(verificationSummary([]), null);
+  assert.equal(verificationSummary(), null);
+});
+
+test('the verdict line pluralises re-verification and ignores unknown statuses', () => {
+  assert.equal(
+    verificationSummary([
+      { status: 'needs_reverification' },
+      { status: 'needs_reverification' },
+      { status: 'something_new' },
+    ]),
+    '2 need re-verification',
+  );
 });

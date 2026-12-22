@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button, DynamicTable, Heading, Inline, LinkButton, Lozenge, Stack, Text, User } from '@forge/react';
 
-import { whyImportant } from '../finding-detail.js';
+import { editedInVersionLabel, whyImportant } from '../finding-detail.js';
 import {
   CATEGORY_LABELS,
   PRIORITY_APPEARANCE,
@@ -98,10 +98,19 @@ export const FindingsTable = ({ findings, spaceKey, siteUrl, sort, onSortChange,
             },
             {
               key: 'author',
-              content: finding.authorAccountId ? (
-                <User accountId={finding.authorAccountId} />
-              ) : (
-                <Text color="color.text.subtle">—</Text>
+              content: (
+                <Stack space="space.050">
+                  {finding.authorAccountId ? (
+                    <User accountId={finding.authorAccountId} />
+                  ) : (
+                    <Text color="color.text.subtle">—</Text>
+                  )}
+                  {editedInVersionLabel(finding.versionNumber) ? (
+                    <Text size="small" color="color.text.subtle">
+                      {editedInVersionLabel(finding.versionNumber)}
+                    </Text>
+                  ) : null}
+                </Stack>
               ),
             },
             {

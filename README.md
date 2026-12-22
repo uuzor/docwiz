@@ -1,5 +1,11 @@
 # docwiz — document intelligence and review handoff for Confluence
 
+> docwiz turns a Confluence page into decision-ready context at the moment you need it. Every
+> commitment the page makes — decision, risk, deadline, amount, open question — is quoted from the
+> sentence that makes it, attributed to the page's real version history, and marked with whether a
+> person has checked it since the page last changed. When the page is edited, those checks go stale
+> instead of silently staying green.
+
 Docwiz reads Confluence documents and turns prose into a reviewable record. It finds the passages
 teams are expected to act on — decisions, risks, deadlines, requirements, financial commitments,
 actions and open questions — explains why each matters and what should happen next, anchors every
@@ -40,12 +46,12 @@ reviewed which finding, when, and against which page version.
 
 | Surface | Module | What it does |
 | --- | --- | --- |
-| **Page macro** | `macro` | Finding cards with the exact quote, **Why it matters**, **Next**, priority/status lozenges, editor and verifier, verify/reject/resolve, full-quote modal, **Create Jira task** |
+| **Page macro** | `macro` | Finding cards with the exact quote, **Why it matters**, **Next**, priority/status lozenges, the editor of the analysed version (`· v12`) and the verifier, verify/reject/resolve, full-quote modal, **Create Jira task**; a counted review state for the page (`4 verified · 2 need re-verification`), never a model-guessed confidence score |
 | **Space dashboard** | `confluence:globalPage` | Coverage, counts, **This week** panel (same payload as Rovo/MCP), filterable findings, pages needing attention, what changed, Inspect modal |
 | **Admin settings** | `confluence:globalSettings` | Spaces and exclusions, confidence floor, per-page cap, daily token budget, Jira project/issue type, **Index** and **Analyze**, today's token usage |
 | **Byline badge** | `confluence:contentBylineItem` | `docwiz · 3 findings · Critical`, with the page's findings in a popup |
 | **Context menu** | `confluence:contextMenu` | Select text → **Check with docwiz** |
-| **Rovo / MCP** | `action`, `rovo:mcp` | Three read-only tools (`get-page-findings`, `search-findings`, `attention-digest`); three explicit actions declared but not yet reachable from an agent |
+| **Rovo / MCP** | `action`, `rovo:mcp`, `rovo:agent` | Three read-only MCP tools (`get-page-findings`, `search-findings`, `attention-digest`), plus the app's own Rovo agent (`docwiz-agent`), which can also call the three mutating actions on an explicit request |
 
 ## Trust, permissions and safety
 
@@ -67,7 +73,7 @@ reviewed which finding, when, and against which page version.
 
 ## What works today
 
-Deployed to `development` as 8.6.0, lint-clean (0 errors, 3 explained warnings), 584 unit tests
+Deployed to `development` as 8.9.0, lint-clean (0 errors, 0 warnings), 591 unit tests
 passing, 42 integration tests against a real MySQL/TiDB server. Measured on the 14 sample pages a
 reviewer can open: **88.5% precision / 86.3% recall** under strict category-and-quote matching,
 **97.4% / 95.0%** when the category boundary is set aside, with zero attribution-policy violations
@@ -109,6 +115,7 @@ node --env-file-if-exists=.env scripts/seed-sample-pages.js
 | `AGENTS.md` | Operating notes for AI agents working in this repo: hard rules, verified platform gotchas, deployment record |
 | `manifest.yml` | Modules, scopes, functions and resources — commented, and the source of truth for the surface |
 | `evaluation/` | Saved evaluation reports (golden baseline, sample library, two runs) |
+| `demo/script.md` | Demo package: 5-minute script and shot list, pre-flight checklist, written pitch, and the claims not to make on camera |
 
 ## Project layout
 

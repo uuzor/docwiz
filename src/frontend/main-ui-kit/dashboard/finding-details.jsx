@@ -20,6 +20,7 @@ import { invoke } from '@forge/bridge';
 import {
   authorSourceLabel,
   changeSummary,
+  editedInVersionLabel,
   jiraIssueUrl,
   nextStepForStatus,
   ownershipSummary,
@@ -203,10 +204,15 @@ export const FindingDetails = ({ finding, href, siteUrl, jira, onClose, onVerdic
               ) : (
                 <Text size="small">not recorded in page history</Text>
               )}
-              <Text size="small" color="color.text.subtle">
-                ({authorSourceLabel(finding.authorSource)})
-              </Text>
+              {editedInVersionLabel(finding.versionNumber) ? (
+                <Text size="small" color="color.text.subtle">
+                  {editedInVersionLabel(finding.versionNumber)}
+                </Text>
+              ) : null}
             </Inline>
+            <Text size="small" color="color.text.subtle">
+              {`Source: ${authorSourceLabel(finding.authorSource)}`}
+            </Text>
             {finding.verifierAccountId ? (
               <Inline space="space.100" alignBlock="center" shouldWrap>
                 <Text size="small" color="color.text.subtle">

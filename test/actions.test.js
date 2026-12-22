@@ -46,8 +46,11 @@ test('every action block carries the mandatory name, description and inputs', ()
 
 test('the MCP surface exposes only the read-only tools', () => {
   const start = manifest.indexOf('rovo:mcp:');
-  const end = manifest.indexOf('  action:', start);
-  const mcpBlock = manifest.slice(start, end);
+  const rest = manifest.slice(start + 'rovo:mcp:'.length);
+  // End at the next module key, not at `action:`: modules may be declared in between (the
+  // rovo:agent lists the mutating actions deliberately), and they are not MCP tools.
+  const end = rest.search(/\n {2}[A-Za-z][\w:-]*:/);
+  const mcpBlock = rest.slice(0, end);
   const tools = [...mcpBlock.matchAll(/^\s{8}- (\S+)$/gm)].map((match) => match[1]);
 
   assert.deepEqual(tools, ['get-page-findings', 'search-findings', 'attention-digest'], 'only GET actions are MCP tools');
@@ -247,3 +250,35 @@ function liveActionBlock(key) {
   const end = ends.length > 0 ? Math.min(...ends) : rest.length;
   return manifest.slice(start, start + 1 + end);
 }
+
+test('the Rovo agent exists, lists all six actions, and keeps the mutation gate in its prompt', () => {
+  const start = manifest.indexOf('rovo:agent:');
+  assert.ok(start > 0, 'rovo:agent module is missing');
+  const end = manifest.indexOf('\n  action:', start);
+  assert.ok(end > start, 'rovo:agent block is not bounded by the action module');
+  const agent = manifest.slice(start, end);
+
+  for (const key of Object.keys(ACTIONS)) {
+    assert.match(agent, new RegExp(`^\\s+- ${key}$`, 'm'), `${key} is not listed on the agent`);
+  }
+  // Without this line the agent may mutate on its own initiative; it is the only gate that the
+  // manifest can carry, because the prompt is the whole policy.
+  assert.match(agent, /Only call a mutating action when the user explicitly asks/);
+  assert.match(agent, /Never call a mutation speculatively/);
+
+  const name = agent.match(/^\s+name: (.+)$/m);
+  assert.ok(name, 'agent name is missing');
+  assert.ok(name[1].length <= 30, `agent name is ${name[1].length} characters, limit is 30`);
+});
+
+test('the documented agent prompt is the manifest prompt, not a paraphrase', async () => {
+  const docs = await readFile(join(ROOT, 'DOCUMENTATION.md'), 'utf8');
+  const raw = manifest.slice(manifest.indexOf('prompt: |') + 'prompt: |\n'.length)
+    .split('      conversationStarters:')[0];
+  const fromManifest = raw.split('\n').map((line) => line.slice(8)).join('\n').trim();
+
+  const section = docs.slice(docs.indexOf('## 7.2 Agent instruction'));
+  const block = section.slice(section.indexOf('```text') + 7).split('```')[0].trim();
+
+  assert.equal(block, fromManifest);
+});

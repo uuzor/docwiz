@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   changeSummary,
   driftSummary,
+  editedInVersionLabel,
   ownershipSummary,
   sensitivitySummary,
 } from '../src/frontend/main-ui-kit/finding-detail.js';
@@ -72,4 +73,15 @@ test('ownership never promotes the author to owner', () => {
     assert.ok(summary.startsWith('No owner is assigned'), 'the absence is stated, not implied');
     assert.doesNotMatch(summary, /owned by|assigned to|owner:/i, 'no person is named as the owner');
   }
+});
+
+test('the editor line names the version it came from, so it cannot read as authorship', () => {
+  assert.equal(editedInVersionLabel(12), '· v12');
+  assert.equal(editedInVersionLabel(1), '· v1');
+  // No version, no claim: a reader must not be told "v0" or "vnull".
+  assert.equal(editedInVersionLabel(null), null);
+  assert.equal(editedInVersionLabel(undefined), null);
+  assert.equal(editedInVersionLabel(0), null);
+  assert.equal(editedInVersionLabel('12'), null);
+  assert.equal(editedInVersionLabel(12.5), null);
 });

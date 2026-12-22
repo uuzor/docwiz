@@ -166,3 +166,12 @@ test('sensitivity comes from the page labels, and is absent when no label matche
 
   assert.equal(unlabelled.sensitivity, null);
 });
+
+test('each finding carries the version it was read from, for the editor line', () => {
+  const view = buildAnnotationView({
+    document: { analyzedVersion: 4, title: 'Brief' },
+    annotations: [annotation({ id: 'a', versionNumber: 4 })],
+  });
+
+  assert.equal(view.annotations[0].versionNumber, 4);
+});

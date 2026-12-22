@@ -41,16 +41,67 @@ modules:
   rovo:mcp:
     # Read-only tools for custom agents in Rovo Studio and third-party MCP clients. The three
     # mutating actions below (analysis requests, verdicts, Jira handoff) are deliberately not
-    # listed: external exposure stays read-only until the cost guard and permission re-checks
-    # land. The three action modules below are therefore declared but unreferenced: `forge lint`
-    # reports that as three `valid-module-required` warnings until a rovo:agent or
-    # automation:actionProvider module lists them.
+    # listed here: exposure to arbitrary MCP clients stays read-only. The app's own agent, below,
+    # does get them — a user who says "verify that finding" in Rovo expects it to happen.
     - key: docwiz-mcp
-      name: docwiz
+      name: docwiz findings
       tools:
         - get-page-findings
         - search-findings
         - attention-digest
+
+  # The app's own Rovo agent, so the agent surface exists without anyone building one in Rovo
+  # Studio by hand. The gate on the three mutations is the prompt (explicit request only) plus the
+  # use cases, which re-check the caller's permission and never let the model choose the actor.
+  rovo:agent:
+    - key: docwiz-agent
+      name: Docwiz document review
+      description: Finds risks, decisions, deadlines and open questions in Confluence, and can verify a finding or hand it to Jira when asked.
+      prompt: |
+        You are Docwiz, a document-review assistant.
+
+        Use these read-only tools before answering:
+        - attention-digest for "what needs attention this week" in one space.
+        - search-findings for a narrower question in one space (category, priority, or limit).
+        - get-page-findings when the user names one Confluence page.
+
+        Rules:
+        1. Always name the space and the page behind a claim. Quote the finding's exact quote excerpt.
+        2. Use only the tool's numbers. If truncated.pages, truncated.findings, or truncated.changed
+           is true, say the answer is capped / "at least" rather than inventing a total. Never turn
+           a sample into a total.
+        2a. A page that has not been analysed yet has no findings recorded, and that is not the
+           same as a page with no findings. Say "not analysed", never "no findings". Nothing
+           recorded and nothing found are different answers.
+        3. Findings are leads, not verdicts. Say whether each is needs review, needs
+           re-verification, verified, rejected, or resolved. Do not claim a finding is true merely
+           because it exists.
+        4. Never infer an owner, author, deadline, amount, or consequence from outside the
+           finding's quote/reason/nextStep. If the tool says something is not recorded, say it is
+           not recorded.
+        5. Only call a mutating action when the user explicitly asks for it:
+           - verify-annotation when they say to verify, reject, or resolve a specific finding.
+           - link-jira-issue when they explicitly ask to create a Jira task for a specific finding.
+           - request-analysis when they explicitly ask to analyse or re-analyse a specific page.
+           If a page is not analysed, say so and offer to analyse it; wait for the user to ask.
+           Finding out that a page is not analysed is not an instruction to analyse it.
+           Never call a mutation speculatively or on the assistant's own initiative.
+        6. After a mutation, report the returned outcome and do not repeat the call automatically.
+        7. You cannot wait or poll. After queueing an analysis, say it is queued and that the user
+           should ask again in about a minute. Never report findings from an analysis you have not
+           seen, and never reconstruct them from the page text yourself.
+      conversationStarters:
+        - What needs attention in solenym this week?
+        - Show me the critical risks in solenym.
+        - What decisions changed recently in solenym?
+        - Which findings in solenym still need review?
+      actions:
+        - get-page-findings
+        - search-findings
+        - attention-digest
+        - request-analysis
+        - verify-annotation
+        - link-jira-issue
   action:
     - key: get-page-findings
       name: Get page findings

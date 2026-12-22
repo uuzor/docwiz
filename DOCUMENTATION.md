@@ -11,7 +11,7 @@ Two conventions run through the whole document:
   collected in Part 8.4 and labelled there, because a document that mixes the two is how a plan
   becomes a false claim.
 
-Last updated 2026-12-19, app 8.6.0.
+Last updated 2026-12-22, app 8.9.0.
 
 ## Contents
 
@@ -447,8 +447,8 @@ Rules the surface obeys:
 - **Resolvers never fetch page bodies and never call a model.** They read stored state and enqueue.
 - **Actions never call the model directly**; `request-analysis` only enqueues.
 - **MCP is read-only.** The three mutating actions are declared but not listed in `rovo:mcp`, so
-  external clients cannot mutate. That is also why `forge lint` reports three
-  `valid-module-required` warnings: nothing references those modules yet (Part 7).
+  external clients cannot mutate. The app's own `rovo:agent` does list them, which is what clears
+  the three `valid-module-required` warnings (Part 7).
 - **Identity always comes from Forge context**, never from model-supplied input.
 - **Every read path re-checks permissions** (§2.10).
 
@@ -536,14 +536,20 @@ These are constraints, not preferences. Each one has a corresponding decision in
 
 | Surface | Module | What it does |
 | --- | --- | --- |
-| **Page macro** | `confluence-macro` | The primary reader surface: finding cards with priority/category/status lozenges, the exact quote, **Why it matters** and **Next** (prompt v4), confidence, editor and verifier, verify/reject/resolve, a stale banner, restricted/empty/not-analysed states, a full-quote modal (`getFullQuote` re-reads the body and flags if the page moved on), and **Create Jira task** with the linked issue on verified findings. |
+| **Page macro** | `confluence-macro` | The primary reader surface: finding cards with priority/category/status lozenges, the exact quote, **Why it matters** and **Next** (prompt v4), confidence, the editor of the analysed version with its version number and the verifier, verify/reject/resolve, a stale banner, restricted/empty/not-analysed states, a full-quote modal (`getFullQuote` re-reads the body and flags if the page moved on), and **Create Jira task** with the linked issue on verified findings. |
 | **Space dashboard** | `confluence:globalPage` at `/docwiz` | Document-intelligence view of one space: coverage, counts, a **This week** panel rendering the same digest payload as Rovo/MCP, a filterable findings table (why + quote + sensitivity), pages needing attention, what the last analysis changed, and an Inspect modal with the full context (quote, why, who, what changed, source, urgency/sensitivity, next step, triage, full quote, Jira handoff and linked issue). |
 | **Admin settings** | `confluence:globalSettings` | Space selection and exclusions, confidence floor, per-page cap, daily token budget, Jira project key and issue type; per-space state, counts, start/stop; **Index** for the free crawl and **Analyze** for one-click budget-aware analysis of unanalysed/stale pages; field-level validation; today's token usage. |
-| **Page byline badge** | `confluence:contentBylineItem` | Dynamic title (`docwiz · 3 findings · Critical`) with a popup listing the page's findings. A restricted page reveals nothing, not even the count. |
+| **Page byline badge** | `confluence:contentBylineItem` | Dynamic title (`docwiz · 3 findings · Critical`) with a popup listing the page's findings and the page's counted review state. A restricted page reveals nothing, not even the count. |
 | **Context menu** | `confluence:contextMenu` | Select text → **Check with docwiz** shows findings on that page whose quote overlaps the selection, with an Analyze action when there is nothing yet. |
 
 Two cross-cutting behaviours:
 
+- **The page states its own review state, in counts.** The macro and the byline popup render one
+  line — `4 verified · 2 need re-verification · 1 rejected` — computed by `verificationSummary()`
+  from the verdicts themselves. Awaiting-review findings are excluded because the heading lozenge
+  already counts them, and a page with no verdicts renders nothing rather than "0 verified". This
+  is the honest version of a "confidence score": every number is a stored fact, none of it is a
+  model's estimate, and it is deliberately not a single blended score.
 - **Signal first.** The macro and the dashboard open on **critical and high**, count the medium and
   low findings they are holding back, and offer **Show all N**. An explicit filter always wins; a
   page with nothing high-signal shows everything rather than an empty list. One module
@@ -562,6 +568,9 @@ Two cross-cutting behaviours:
   are stored, so this remains possible later.
 - **No owner column, ever, until it is real.** An empty owner column invites the reader to assume
   the editor is the owner. The Inspect view says in words that no owner is assigned.
+- **"Edited by" always carries the version** (`· v12`, from `editedInVersionLabel`), because the
+  record says who saved the version a finding was read from, not who wrote the sentence. Without
+  the number, a reader on v12 takes the name for authorship of the quote.
 - **Sensitivity is a chip with the label that produced it**, so a reader can open the page and check
   the claim. "Not classified" is the honest default; "public" would be a guess.
 - **Restricted pages show a restricted state**, not an empty state. "No findings" and "you cannot
@@ -888,24 +897,39 @@ These are the facts that a unit test cannot teach, each one verified on the depl
 
 The app exposes three read-only tools over MCP (`get-page-findings`, `search-findings`,
 `attention-digest`) and three explicit actions (`verify-annotation`, `link-jira-issue`,
-`request-analysis`). This part is the ready-to-use Rovo Studio agent, so the agent surface is
-visible without building one from scratch.
+`request-analysis`). The agent itself ships in the manifest as a `rovo:agent` module, so it
+appears in Rovo without anyone building one in Rovo Studio by hand; the instruction below is the
+same prompt, kept here for a Rovo Studio agent built by hand and for review.
 
 ## 7.1 What is verified, and what is not
 
 - **Verified:** the three read-only tools are declared in the `rovo:mcp` module, pinned by
   `test/actions.test.js`, and return the same use-case payloads as the macro and the dashboard.
-- **Not exposed to agents:** the three mutating actions are declared as Forge `action` modules with
-  `actionVerb` CREATE/UPDATE/CREATE, but nothing references them — no `rovo:agent` module lists
-  them in `actions[]` and there is no `automation:actionProvider` module. `forge lint` reports that
-  as three `valid-module-required` warnings, so **a Rovo Studio agent cannot call them today**.
-  Rules 5 and 6 and demo step 3 below are therefore conditional: either demo the read-only loop and
-  click the mutation in the Confluence UI, or add a `rovo:agent` module listing those actions first
-  (a manifest change, so it needs a deploy **and** `install --upgrade`).
+- **Verified in the manifest:** `rovo:agent` (`docwiz-agent`) lists all six actions, so the three
+  mutations are reachable by the app's own agent and `forge lint` is clean (0 errors, 0 warnings).
+  MCP stays read-only: third-party clients still see only the three GET tools.
+- **Verified at runtime, 2026-12-21:** the agent appears in Rovo's **Browse agents** after
+  **Enable** (an app agent is listed, not enabled, until the user does that), and a prompt invokes
+  our functions: asking about a page called `get-page-findings`, and the CREATE action surfaced
+  Rovo's own confirmation dialog ("Request page analysis · Confluence page id 4063482 · Confirm")
+  before running. So the tool-calling loop works and mutations are confirmed by the user interface
+  as well as gated by the prompt.
+- **Not verified at runtime:** the read path has not yet returned findings, because the first test
+  used page 4063482 — the space **homepage**, a container page the crawler does not analyse. Use a
+  content page (Q3 Launch Plan is 4915227). Still unproven: the truncation wording, the two-prompt
+  mutation gate of §7.4 step 4, and the Jira handoff.
+- **Two lessons from that first run, both now in the prompt.** The agent reported "has not been
+  analyzed yet, so there are currently no findings", conflating *nothing recorded* with *nothing
+  found* (rule 2a). And it proposed queueing an analysis for a page nobody asked it to analyse —
+  discovering that a page is unanalysed is not an instruction to analyse it (rule 5).
+- **Mutations are gated twice.** The prompt allows them only on an explicit user request, and each
+  use case re-checks the caller's permission and takes the actor from Forge context — the model
+  cannot choose who is recorded as the verifier.
 
 ## 7.2 Agent instruction
 
-Paste this into the Rovo Studio agent's instructions:
+This is the `prompt` in the `rovo:agent` module (`manifest.yml`). The same text works pasted into
+a hand-built Rovo Studio agent:
 
 ```text
 You are Docwiz, a document-review assistant.
@@ -917,19 +941,29 @@ Use these read-only tools before answering:
 
 Rules:
 1. Always name the space and the page behind a claim. Quote the finding's exact quote excerpt.
-2. Use only the tool's numbers. If `truncated.pages`, `truncated.findings`, or
-   `truncated.changed` is true, say the answer is capped / "at least" rather than inventing a
-   total. Never turn a sample into a total.
-3. Findings are leads, not verdicts. Say whether each is needs review, needs re-verification,
-   verified, rejected, or resolved. Do not claim a finding is true merely because it exists.
-4. Never infer an owner, author, deadline, amount, or consequence from outside the finding's
-   quote/reason/nextStep. If the tool says something is not recorded, say it is not recorded.
+2. Use only the tool's numbers. If truncated.pages, truncated.findings, or truncated.changed
+   is true, say the answer is capped / "at least" rather than inventing a total. Never turn
+   a sample into a total.
+2a. A page that has not been analysed yet has no findings recorded, and that is not the
+   same as a page with no findings. Say "not analysed", never "no findings". Nothing
+   recorded and nothing found are different answers.
+3. Findings are leads, not verdicts. Say whether each is needs review, needs
+   re-verification, verified, rejected, or resolved. Do not claim a finding is true merely
+   because it exists.
+4. Never infer an owner, author, deadline, amount, or consequence from outside the
+   finding's quote/reason/nextStep. If the tool says something is not recorded, say it is
+   not recorded.
 5. Only call a mutating action when the user explicitly asks for it:
    - verify-annotation when they say to verify, reject, or resolve a specific finding.
    - link-jira-issue when they explicitly ask to create a Jira task for a specific finding.
-   - request-analysis when they explicitly ask to re-analyse a specific page.
+   - request-analysis when they explicitly ask to analyse or re-analyse a specific page.
+   If a page is not analysed, say so and offer to analyse it; wait for the user to ask.
+   Finding out that a page is not analysed is not an instruction to analyse it.
    Never call a mutation speculatively or on the assistant's own initiative.
 6. After a mutation, report the returned outcome and do not repeat the call automatically.
+7. You cannot wait or poll. After queueing an analysis, say it is queued and that the user
+   should ask again in about a minute. Never report findings from an analysis you have not
+   seen, and never reconstruct them from the page text yourself.
 ```
 
 ## 7.3 Conversation starters
@@ -937,16 +971,29 @@ Rules:
 - `What needs attention in solenym this week?`
 - `Show me the critical risks in solenym.`
 - `What decisions changed recently in solenym?`
-- `Find the findings on page 4063482 and tell me which ones still need review.`
+- `Which findings in solenym still need review?`
+
+The starters avoid page ids on purpose. 4063482 — the id quoted in earlier drafts — is the space
+homepage, a container the crawler does not analyse, so it is the one page guaranteed to produce
+"not analysed". A page-scoped prompt needs a content page id, such as 4915227 (Q3 Launch Plan):
+`Find the findings on page 4915227 and tell me which ones still need review.`
 
 ## 7.4 Demo sequence
 
+0. Open **Chat** in Confluence's navigation bar → **Agent selector** → **Browse agents** → search
+   `docwiz` → select **Docwiz document review** → **Enable**. Skip this and the agent looks
+   missing; there is nothing to build in Studio.
 1. Ask **"What needs attention in solenym this week?"** — the agent calls `attention-digest` and
-   returns the same "This week" panel the dashboard shows.
+   returns the same "This week" panel the dashboard shows. Compare the two side by side, and use
+   the **`{ }`** button under the answer to see which tools ran with which inputs.
 2. Ask **"Which of those are awaiting review?"** — the agent uses `search-findings` and the
    digest's per-page counts.
 3. Ask **"Create a Jira task for the first high-priority finding."** — explicit user instruction
    only; the agent calls `link-jira-issue` and reports the returned issue key (conditional on 7.1).
+4. The gate, in this order: **"What should I do about the critical risks?"** must change nothing;
+   then **"Verify the first critical risk finding on page 4915227."** must produce a verdict whose
+   actor is the human user, not the agent. A mutation on the first prompt is a prompt defect, not
+   a flake.
 
 The dashboard's **This week** panel renders the exact same digest payload, so the Rovo result can be
 compared with the visible product screen side by side.
@@ -957,8 +1004,8 @@ compared with the visible product screen side by side.
 
 ## 8.1 What ships today
 
-Deployed to `development` as **8.6.0**; 584 unit tests and 42 integration tests (the latter need a
-MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 3 explained warnings.
+Deployed to `development` as **8.9.0**; 591 unit tests and 42 integration tests (the latter need a
+MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 0 warnings.
 
 - **Ingestion and corpus:** Confluence API v2 source, deterministic block/entity/link extraction,
   resumable crawl with a saved cursor, daily reconciliation sweep, tombstoning of vanished pages,
@@ -1018,6 +1065,7 @@ MySQL/TiDB instance) pass; `forge lint` reports 0 errors and 3 explained warning
 | D9 | **No Teamwork Graph scopes until owner resolution ships** | Graph scopes return empty data when missing, which would make a half-feature look broken |
 | D10 | **Block text at rest is stored** | It stays in the tenant, is never egressed, and makes similarity and drift cheap; the privacy policy must say so |
 | D11 | **Strict evaluation is the published number** | Category-boundary disagreements are counted twice; the claim-level number is reported beside it |
+| D12 | **No comment scopes in v1** | Comments are a second source with different trust properties — they cannot be anchored to the page's own commitments — and a new scope is a major version with a re-consent on every install. The page's own open questions already cover the "unresolved" case |
 
 ## 8.4 Designed, not shipped
 
@@ -1034,6 +1082,13 @@ before it ships.
   an empty result looks like a bug, so it ships with owner resolution or not at all.
 - **Attachment ingestion.** `.docx` (including tracked changes) and text-layer PDFs, with
   `anchor_type` per source. Costs one scope, one `AttachmentSource` and one parser branch (§5.2).
+- **Comment ingestion.** "Unresolved threads on this page" is a real request and a real gap: our
+  `question` findings cover what the page asks and does not answer, not what people said underneath
+  it. What would have to be true first: `read:comment:confluence` is a new scope, so it is a major
+  version with an admin re-consent on every install; comments are other people's words with their
+  own authors, so they need a retention decision and a privacy statement that names them; and each
+  comment claim would have to be quoted and attributed like a finding, not summarised, or the trust
+  model that makes the rest of the app defensible would stop applying to it. Decision D12.
 - **A time-based retention sweep.** Decision D7 bounds retention by version count today (last
   three). A 90-day sweep over snapshots and quotes is designed; it needs a schedule slot and a
   privacy statement that matches it.
