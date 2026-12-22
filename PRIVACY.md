@@ -57,8 +57,10 @@ attachments, and it cannot change permissions.
 - Findings, quotes and verdicts are retained while the installation exists, because the review
   record is the point of the product.
 - Blocks and links are bounded by version count: the last three versions of each page are kept.
-- **Uninstalling the app removes its Forge SQL storage.** An administrator can also ask for deletion
-  at the contact address above, and docwiz will delete the stored record for the installation.
+- **Uninstalling the app removes its Forge SQL storage.** That is the Forge platform's behaviour for
+  an app's installation-scoped storage, not a promise we add on top of it. If you need written
+  confirmation that the record for your site is gone, ask at the contact address and you will get
+  one.
 - Individual deletion requests are handled by the customer's Confluence administrator, who controls
   the installation and its data.
 
