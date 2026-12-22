@@ -33,6 +33,11 @@ export function parseCandidates(raw) {
       category: String(item.category ?? '').trim().toLowerCase(),
       priority: String(item.priority ?? '').trim().toLowerCase(),
       confidence: normaliseConfidence(item.confidence),
+      // The model's own "why a reviewer should care" and "what it implies". Kept here rather
+      // than dropped, because the analyzer reads them and the finding shows them beside the
+      // quote; without them every finding falls back to the same category gloss.
+      reason: typeof item.reason === 'string' ? item.reason : null,
+      nextStep: typeof item.nextStep === 'string' ? item.nextStep : null,
     });
   }
 
