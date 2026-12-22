@@ -1,10 +1,53 @@
-# docwiz — document intelligence and review handoff for Confluence
+# docwiz — decision-ready context for finance and accounting operations in Confluence
 
-> docwiz turns a Confluence page into decision-ready context at the moment you need it. Every
-> commitment the page makes — decision, risk, deadline, amount, open question — is quoted from the
-> sentence that makes it, attributed to the page's real version history, and marked with whether a
-> person has checked it since the page last changed. When the page is edited, those checks go stale
-> instead of silently staying green.
+> docwiz reads the finance space in Confluence and tells you, page by page, what the team has
+> committed to: the approval threshold, the renewal date, the decision, the risk, the question
+> nobody answered. Every commitment is quoted from the sentence that makes it, attributed to the
+> page's real version history, and marked with whether a person has checked it since the page last
+> changed. When the page is edited, those checks go back to **needs re-verification** instead of
+> silently staying green.
+
+## Who this is for
+
+**You own the finance and accounting space in Confluence** — the controller, the finance manager,
+the finance business partner who keeps the operating pages: purchase approval policy, procurement
+and renewal tracker, close and reconciliation runbooks, audit evidence, vendor summaries, and the
+minutes where a decision was taken.
+
+Those pages are the ones people cite. "Finance approved it" is a paragraph on a page, and the
+questions you actually get asked are not "find the page":
+
+- What is our approval threshold today, and has anyone confirmed it since the policy was edited?
+- Which renewals fall due this quarter, and who signed off on each one?
+- The audit action from last quarter — is it closed, or does the page only say it is?
+- What did we decide about the billing platform, and does the decision record still match the plan?
+
+Search answers none of those. A summary answers them confidently and cannot be checked. docwiz
+answers with the sentence, the page version and whether a human has verified it — and when the page
+changes, that verification lapses rather than lingering.
+
+### The renewal you nearly missed
+
+It is 08:40, the close meeting is at 09:00, and the procurement tracker says the Northwind
+agreement renews on the 30th. The page was edited last Tuesday by someone in legal. docwiz shows
+the renewal as a **deadline** finding with the sentence that states it, the version that sentence
+came from, and a **needs re-verification** state because the page moved after the last review. You
+re-read one quote instead of a forty-page tracker, verify it, and hand the follow-up to Jira with
+one click — as yourself, with your own Jira permissions.
+
+### Why finance operations, and not a specialised vertical
+
+Finance and accounting operations hold all five assumptions the pipeline is built on: the documents
+are Confluence pages, authorship is per version, findings anchor to exact spans in a body, a few
+hundred pages fit the budget, and a bounded retention window is acceptable. Part 5 of
+`DOCUMENTATION.md` tests every team type against those assumptions.
+
+The verticals that would pay most — legal, healthcare, manufacturing — fail the first one. Their
+evidence lives in attachments: an MSA, a clinical protocol, a spec sheet. A page-only crawl indexes
+a page that says "see attached", and per-passage authorship does not exist in a PDF. That is a
+different product, and Part 5 says so instead of listing it as a roadmap item.
+
+## What it does
 
 Docwiz reads Confluence documents and turns prose into a reviewable record. It finds the passages
 teams are expected to act on — decisions, risks, deadlines, requirements, financial commitments,
@@ -25,7 +68,7 @@ reviewed which finding, when, and against which page version.
 | **Docwiz** | Document intelligence and review evidence: findings with exact quotes, why/next, the page's last editor carried from version history (never inferred), claim-level change and staleness, human verdicts, coverage, review audit history |
 | **Jira** | Work execution: tasks, assignees, status, sprints, boards, completion. Docwiz hands a finding over and links back; it never mirrors Jira's board |
 
-## What it does
+## How a page becomes a finding
 
 1. **Index — free and deterministic.** Crawl a space, store paragraph blocks, extracted entities
    (money, dates, quarters, durations, percentages) and page links with exact offsets. An edit
@@ -47,7 +90,7 @@ reviewed which finding, when, and against which page version.
 | Surface | Module | What it does |
 | --- | --- | --- |
 | **Page macro** | `macro` | Finding cards with the exact quote, **Why it matters**, **Next**, priority/status lozenges, the editor of the analysed version (`· v12`) and the verifier, verify/reject/resolve, full-quote modal, **Create Jira task**; a counted review state for the page (`4 verified · 2 need re-verification`), never a model-guessed confidence score |
-| **Space dashboard** | `confluence:globalPage` | Coverage, counts, **This week** panel (same payload as Rovo/MCP), filterable findings, pages needing attention, what changed, Inspect modal |
+| **Space dashboard** | `confluence:globalPage` | Coverage, counts, **This week** panel (same payload as Rovo/MCP), filterable findings, pages needing attention, what changed, Inspect modal, and **Index space** for the free crawl of the space on screen (the paid Analyze stays on settings) |
 | **Admin settings** | `confluence:globalSettings` | Spaces and exclusions, confidence floor, per-page cap, daily token budget, Jira project/issue type, **Index** and **Analyze**, today's token usage |
 | **Byline badge** | `confluence:contentBylineItem` | `docwiz · 3 findings · Critical`, with the page's findings in a popup |
 | **Context menu** | `confluence:contextMenu` | Select text → **Check with docwiz** |
@@ -73,7 +116,7 @@ reviewed which finding, when, and against which page version.
 
 ## What works today
 
-Deployed to `development` as 8.9.0, lint-clean (0 errors, 0 warnings), 591 unit tests
+Deployed to `development` as 8.11.0, lint-clean (0 errors, 0 warnings), 595 unit tests
 passing, 42 integration tests against a real MySQL/TiDB server. Measured on the 14 sample pages a
 reviewer can open: **88.5% precision / 86.3% recall** under strict category-and-quote matching,
 **97.4% / 95.0%** when the category boundary is set aside, with zero attribution-policy violations
@@ -82,14 +125,15 @@ has not been re-measured on the same corpus.
 
 What is not done yet, in one line each: no owner resolution, the Jira click is deployed but never
 pressed on a real finding, no contradiction detection or audit browser, priority agreement is 51%,
-and the app is not distributed (no production install, install link or Marketplace listing).
-Part 8 of the documentation has the full list, the decisions behind it and the backlog.
+and the app is not on a production version: the install link points at the development environment
+(see `SUBMISSION.md`), and no production deploy has been approved. Part 8 of the documentation has
+the full list, the decisions behind it and the backlog.
 
 ## Quickstart
 
 ```bash
 npm install
-npm test                       # 584 unit tests, no network, no database, no model
+npm test                       # 595 unit tests, no network, no database, no model
 npm run eval:library           # live model on the 14 labelled sample pages (needs .env)
 ```
 

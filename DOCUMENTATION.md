@@ -695,6 +695,13 @@ categorised.
 
 # Part 5 — Who this is for
 
+The v1 reader is the person who owns a **finance and accounting operations space** in Confluence:
+approval policy, procurement and renewal tracking, close and reconciliation runbooks, audit evidence,
+vendor summaries, the minutes where decisions are taken. The `README.md` is written for them, and the
+sample library in `test/fixtures/sample-library` is drawn from that kind of space — finance policy,
+procurement, reconciliation, audit evidence, alongside the delivery and engineering pages the same
+organisation keeps.
+
 The pipeline is built on five assumptions. Every team type is a test of how well they hold, and
 naming them is what makes the v1 scope a decision rather than a limitation nobody noticed.
 
