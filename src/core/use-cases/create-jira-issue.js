@@ -1,4 +1,5 @@
 import { annotationLinkId } from '../ids.js';
+import { confluencePageUrl } from '../page-url.js';
 import { assertInstant } from '../instant.js';
 import { DEFAULT_JIRA_ISSUE_TYPE, isValidJiraProjectKey, readJiraSettings } from '../jira-settings.js';
 import { assertJiraPort } from '../../ports/jira-port.js';
@@ -24,23 +25,8 @@ const titleCase = (value) =>
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-function normaliseSiteUrl(value) {
-  if (!value) return null;
-  try {
-    const url = new URL(String(value));
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return `${url.origin}${url.pathname}`.replace(/\/$/, '');
-  } catch {
-    return null;
-  }
-}
-
 function pageLink({ siteUrl, spaceKey, documentId }) {
-  const base = normaliseSiteUrl(siteUrl);
-  if (!base || !documentId) return null;
-  const id = encodeURIComponent(String(documentId));
-  if (!spaceKey) return `${base}/pages/${id}`;
-  return `${base}/spaces/${encodeURIComponent(String(spaceKey))}/pages/${id}`;
+  return confluencePageUrl(siteUrl, spaceKey, documentId);
 }
 
 /**

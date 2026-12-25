@@ -93,6 +93,16 @@ test('pageUrl builds a space URL and gives up without a site', () => {
     pageUrl('https://one-atlas-magy.atlassian.net/wiki/', 'solenym', '4063482'),
     'https://one-atlas-magy.atlassian.net/wiki/spaces/solenym/pages/4063482',
   );
+  // A bare origin is what some Forge surfaces hand back; the /wiki prefix is added once, so the
+  // dashboard link and the Jira task link cannot disagree.
+  assert.equal(
+    pageUrl('https://one-atlas-magy.atlassian.net', 'solenym', '4063482'),
+    'https://one-atlas-magy.atlassian.net/wiki/spaces/solenym/pages/4063482',
+  );
+  assert.equal(
+    pageUrl('https://one-atlas-magy.atlassian.net/wiki', 'solenym', '4063482'),
+    'https://one-atlas-magy.atlassian.net/wiki/spaces/solenym/pages/4063482',
+  );
   assert.equal(pageUrl(null, 'solenym', '4063482'), null);
 });
 
