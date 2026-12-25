@@ -3,8 +3,9 @@
  * imports, so they can be tested outside the Forge runtime — which the components cannot be.
  */
 
-export const pageUrl = (siteUrl, spaceKey, documentId) =>
-  siteUrl ? `${String(siteUrl).replace(/\/$/, '')}/spaces/${spaceKey}/pages/${documentId}` : null;
+import { confluencePageUrl } from '../../../core/page-url.js';
+
+export const pageUrl = (siteUrl, spaceKey, documentId) => confluencePageUrl(siteUrl, spaceKey, documentId);
 
 export const percent = (confidence) =>
   typeof confidence === 'number' && Number.isFinite(confidence) ? `${Math.round(confidence * 100)}%` : '—';
