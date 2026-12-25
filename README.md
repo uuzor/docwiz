@@ -47,6 +47,34 @@ evidence lives in attachments: an MSA, a clinical protocol, a spec sheet. A page
 a page that says "see attached", and per-passage authorship does not exist in a PDF. That is a
 different product, and Part 5 says so instead of listing it as a roadmap item.
 
+## The problem, in the words of the people who used it
+
+The first honest review of this app came from a finance-operations reader who opened a dashboard
+built from five years of filings and said what was wrong with it, in order. Those complaints are
+the design brief, so they are recorded here rather than in a closed issue.
+
+> "If you do one thing, replace the 'why it matters' boilerplate with the extracted amount, date
+> and consequence."
+
+| The complaint | What it forced | Where it stands |
+| --- | --- | --- |
+| Every finding said *"Flagged as Risk at critical priority with 70% confidence"* — the same sentence 83 times, repeating the badge | The model's own `reason` and `nextStep` were being dropped by the JSON parser, so the screen fell back to a category gloss | Fixed. Findings carry the sentence the model wrote, labelled as a model explanation, with the gloss only as a fallback |
+| No amount and no date on screen, though the quotes said *"$2.7 billion by Q4 2025"* and *"expires in Q1 2024"* | Money and dates belong to the reader's decision, not the model's summary | Fixed. Read deterministically from the quote: an Amount · date column, a countdown, and a **Soonest first** order |
+| A deadline that passed two years ago was still shown as **critical** | A label that does not age is a label that lies | Fixed. Countdown and "overdue N days"; a past date is called overdue only when the sentence asks for one |
+| Renewal alerts counted from the renewal date | The renewal date is already too late — the last day notice works is the date that gets missed | Fixed. A stated notice period is counted back: *notice by 15 Jan, 29 days left* |
+| Money written in words was misread: `$2.7 billion` recorded as `2.7` | The pattern only knew `k`, `m`, `bn`; filings spell the scale out | Fixed |
+| *"Twenty-three criticals will cause alert fatigue. Reserve critical for rare cases with a concrete amount or date."* | Priority inflation makes every list useless | **Open.** The rule is agreed; the scoring change only affects newly analysed pages, and the tenant's model quota is spent |
+| *"'Edited by: visualise crypto' is the page editor, not the person responsible."* | An ownership column that shows the crawler's API user is worse than no column | **Open.** The label is honest in the modal ("Docwiz does not guess an owner"); assigning a real owner needs the data model decision |
+| *"The banner says 83 findings and 23 critical, while the digest says 15 critical."* | Two totals on one screen read as a contradiction | **Open.** The digest is capped at ten pages and says "at least"; the labels need to say unresolved versus total |
+| *"Your 70% may not mean much."* | Models do not return calibrated per-field confidence | Partly. The number is now labelled a model estimate rather than a probability. Calibration needs verdicts accumulating first |
+| The demo corpus was public 10-Ks | Item 1A risk factors are legally boilerplate; a finance space has budgets, close calendars and vendor contracts | **Open.** A finance-operations demo space, with Renewal, Approval and Amount, is the honest test |
+| Confluence page links were built two ways — `/spaces/…` in the dashboard, `/wiki/spaces/…` in the Jira task | One of them 404s, and only a click reveals which | Fixed. One builder, tolerant of a site URL with or without `/wiki` |
+
+What the list makes clear is how narrow the claim has to be. docwiz is not a summariser and not a
+search box. It answers four questions about a sentence someone wrote down: **what does it commit,
+how much, by when, and has a person checked it since the page changed** — and it answers with a
+quote, a page version and a review record that a reader can check in one click.
+
 ## What it does
 
 Docwiz reads Confluence documents and turns prose into a reviewable record. It finds the passages
@@ -133,7 +161,7 @@ the full list, the decisions behind it and the backlog.
 
 ```bash
 npm install
-npm test                       # 605 unit tests, no network, no database, no model
+npm test                       # 616 unit tests, no network, no database, no model
 npm run eval:library           # live model on the 14 labelled sample pages (needs .env)
 ```
 
